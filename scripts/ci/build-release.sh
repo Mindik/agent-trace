@@ -3,7 +3,7 @@ set -euo pipefail
 
 target=$1
 case "$target/$(uname -s)/$(uname -m)" in
-  macos-arm64/Darwin/arm64) bundle=app ;;
+  macos-arm64/Darwin/arm64|macos-x64/Darwin/x86_64) bundle=app ;;
   linux-amd64/Linux/x86_64|linux-arm64/Linux/aarch64) bundle=deb ;;
   *) echo 'The release target does not match the runner.' >&2; exit 1 ;;
 esac
@@ -45,10 +45,14 @@ if [[ "$bundle" == app ]]; then
   packaged="$app"
   desktop="$app/Contents/MacOS/agent-trace"
   resources="$app/Contents/Resources"
+  test "$(lipo -archs "$desktop")" = "$(uname -m)"
+  test "$(lipo -archs "$stage/cli/agent-trace-run")" = "$(uname -m)"
   codesign --force --sign - "$app"
   codesign --force --sign - "$stage/cli/agent-trace-run"
   codesign --verify --deep --strict "$app"
   codesign --verify --strict "$stage/cli/agent-trace-run"
+  cargo run --locked --release --manifest-path src-tauri/Cargo.toml \
+    --features tauri/custom-protocol --example check_window
 else
   packages=(src-tauri/target/release/bundle/deb/*.deb)
   test "${#packages[@]}" -eq 1
@@ -69,6 +73,7 @@ else
 fi
 
 test -x "$desktop"
+bash scripts/ci/check-launcher.sh "$stage/cli/agent-trace-run"
 for notice in LICENSE OCTICONS-LICENSE.txt THIRD_PARTY_NOTICES.md RUST_NOTICES.txt; do
   cmp "$stage/cli/$notice" "$resources/$notice"
 done

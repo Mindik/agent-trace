@@ -58,6 +58,9 @@ jobs:
           - runner: macos-15
             target: macos-arm64
             extension: zip
+          - runner: macos-15-intel
+            target: macos-x64
+            extension: zip
           - runner: ubuntu-24.04
             target: linux-amd64
             extension: deb
@@ -102,13 +105,13 @@ jobs:
           pattern: packages-*
           merge-multiple: true
           path: ${{ runner.temp }}/packages
-      - name: Collect only the six expected files
+      - name: Collect only the eight expected files
         shell: bash
         run: |
           mkdir "$RUNNER_TEMP/release"
           cd "$RUNNER_TEMP/release"
-          for file in AgentTrace-linux-{amd64,arm64}.deb AgentTrace-macos-arm64.zip \
-                      agent-trace-run-{linux-amd64,linux-arm64,macos-arm64}.tar.gz; do
+          for file in AgentTrace-linux-{amd64,arm64}.deb AgentTrace-macos-{arm64,x64}.zip \
+                      agent-trace-run-{linux-amd64,linux-arm64,macos-arm64,macos-x64}.tar.gz; do
             source_file="$RUNNER_TEMP/packages/$file"
             test -f "$source_file"
             test -s "$source_file"
@@ -148,8 +151,8 @@ jobs:
           cd "$RUNNER_TEMP/release"
           test -n "$TAG_OBJECT"
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME" --jq .object.sha)" = "$TAG_OBJECT"
-          apps=(AgentTrace-linux-{amd64,arm64}.deb AgentTrace-macos-arm64.zip)
-          launchers=(agent-trace-run-{linux-amd64,linux-arm64,macos-arm64}.tar.gz)
+          apps=(AgentTrace-linux-{amd64,arm64}.deb AgentTrace-macos-{arm64,x64}.zip)
+          launchers=(agent-trace-run-{linux-amd64,linux-arm64,macos-arm64,macos-x64}.tar.gz)
           sha256sum "${apps[@]}" "${launchers[@]}" | cmp - SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
             --title "AgentTrace $GITHUB_REF_NAME" \

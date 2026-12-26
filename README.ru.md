@@ -31,7 +31,7 @@ npm run tauri build -- --no-bundle -- --locked
 ./src-tauri/target/release/agent-trace
 ```
 
-Сервер для работы приложения не нужен. Для сборки приложения macOS выполни `npm run package`, для пакета Debian на Linux — `npm run tauri build -- --bundles deb`. В [руководстве по релизам](docs/RELEASING.md) описаны сборки для Apple silicon и Ubuntu 24.04 на x86-64 и ARM64, а также проверка контрольных сумм. У предварительных сборок macOS локальная подпись ad hoc без нотариализации Apple. Gatekeeper может заблокировать скачанное приложение.
+Сервер для работы приложения не нужен. Для сборки приложения macOS выполни `npm run package`, для пакета Debian на Linux — `npm run tauri build -- --bundles deb`. В [руководстве по релизам](docs/RELEASING.md) описаны отдельные сборки для Mac с процессорами Apple и Intel, пакеты для Ubuntu 24.04 на x86-64 и ARM64 и проверка контрольных сумм. Готовому запускателю для Linux нужна glibc 2.39 или новее. У предварительных сборок macOS локальная подпись ad hoc без нотариализации Apple. Gatekeeper может заблокировать скачанное приложение.
 
 ## Подключить историю Codex
 

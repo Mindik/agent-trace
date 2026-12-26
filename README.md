@@ -31,7 +31,7 @@ npm run tauri build -- --no-bundle -- --locked
 ./src-tauri/target/release/agent-trace
 ```
 
-The app runs without a server. For an app bundle on macOS use `npm run package`. For a Debian package on Linux use `npm run tauri build -- --bundles deb`. The [release guide](docs/RELEASING.md) covers Apple silicon, Ubuntu 24.04 on x86-64 and ARM64, and checksum verification. macOS preview builds have an ad hoc signature and no Apple notarization. Gatekeeper may block downloaded copies.
+The app runs without a server. For an app bundle on macOS use `npm run package`. For a Debian package on Linux use `npm run tauri build -- --bundles deb`. The [release guide](docs/RELEASING.md) covers separate builds for Apple silicon and Intel Macs, Ubuntu 24.04 on x86-64 and ARM64, and checksum verification. The prebuilt Linux launcher requires glibc 2.39 or later. macOS preview builds have an ad hoc signature and no Apple notarization. Gatekeeper may block downloaded copies.
 
 ## Connect local Codex profiles
 
