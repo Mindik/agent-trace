@@ -31,10 +31,11 @@ watch(dark, isDark => {
   localStorage.setItem('theme', isDark ? 'dark' : 'light')
 }, { immediate: true })
 
+const activityActive = computed(() => page.value === 'activity')
 const {
   snapshot, sources, selected, runs, tasks, current, task, loading, detail, now, metrics, visibleKeys,
   showingDemo, refreshing, detailError, error, updateProfile, setDemo, refresh, loadDetail,
-} = useMonitor(computed(() => page.value === 'activity' && mode.value === 'graph'))
+} = useMonitor(activityActive, computed(() => activityActive.value && mode.value === 'graph'))
 provide(sourceMap, computed(() => new Map(sources.value.map(s => [s.id, s]))))
 const editor = useProfileEditor(sources, refreshing, updateProfile)
 

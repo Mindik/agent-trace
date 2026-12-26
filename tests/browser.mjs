@@ -120,6 +120,7 @@ export function fakeProfile(fixture) {
   const sources = JSON.parse(sessionStorage.getItem('mock-sources')) ?? initial
   const calls = []
   window.profileCalls = calls
+  window.detailCalls = 0
   const active = r => sources.some(s => s.id === r.profile_id && s.state !== 'disabled')
 
   function snapshot() {
@@ -181,6 +182,18 @@ export function fakeProfile(fixture) {
       }
       const target = runs.find(r => r.key === args.key)
       if (command !== 'detail' || !target || !active(target)) throw Error('Неожиданный запрос')
+      window.detailCalls++
+      if (fixture === 'paged') {
+        const older = args.before === 2
+        const ordinal = older ? 1 : 2
+        return {
+          settings: [], context: null, available: true, more: !older, handoffs: [],
+          events: [{
+            kind: 'user', ordinal, id: 'event-' + ordinal, at: target.created + (older ? 1000 : 10000),
+            text: older ? 'Первое событие' : 'Последнее событие',
+          }],
+        }
+      }
       const texts = [fixture === 'wide' ? target.title : '<strong>Только текст</strong>']
       if (extra) texts.push('Новое событие')
       return {

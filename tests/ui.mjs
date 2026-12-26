@@ -306,6 +306,56 @@ scenario('Поздний ответ выбора папки не восстан�
   assert.deepEqual(app.errors, [])
 })
 
+scenario('Детали сессии запрашиваются только в разделе активности', async context => {
+  const app = await openApp(context, fakeProfile)
+  const { page } = app
+  const count = () => page.evaluate(() => window.detailCalls)
+  await page.locator('.event p').first().waitFor()
+  assert.equal(await count(), 1)
+
+  for (const section of ['История', 'Статистика', 'Рабочие копии', 'Настройки']) {
+    await check('Обновить раздел «' + section + '»', async () => {
+      await app.section(section)
+      await app.button('Обновить')
+    }, 'приложение не запрашивает сообщения и команды', async () => {
+      assert.equal(await count(), 1)
+    })
+  }
+  await check('Переподключить источник в настройках', async () => {
+    await app.button('Отключить')
+    await app.button('Подключить')
+  }, 'автовыбор сессии не загружает историю', async () => {
+    assert.equal(await count(), 1)
+  })
+  await check('Вернуться в активность', () => app.section('Активность'),
+    'загружена актуальная лента одним запросом', async () => {
+      await page.getByText('Новое событие', { exact: true }).waitFor()
+      assert.equal(await count(), 2)
+      assert.deepEqual(app.errors, [])
+    })
+})
+
+scenario('Перемотка к предыдущей странице сохраняется после возврата из настроек', async context => {
+  const app = await openApp(context, fakeProfile, 'paged')
+  const { page } = app
+  const messages = page.locator('.event p')
+  await check('Загрузить предыдущую страницу и вернуться к началу', async () => {
+    await app.button('Загрузить предыдущие события')
+    await app.seek(5)
+  }, 'видно только раннее событие', async () => {
+    assert.deepEqual(await messages.allTextContents(), ['Первое событие'])
+  })
+  await check('Открыть настройки и вернуться', async () => {
+    await app.section('Настройки')
+    await app.section('Активность')
+    await page.waitForFunction(() => window.detailCalls >= 3)
+  }, 'предыдущая страница и позиция сохранены', async () => {
+    assert.deepEqual(await messages.allTextContents(), ['Первое событие'])
+    assert.equal(await page.locator('.older').count(), 0)
+    assert.deepEqual(app.errors, [])
+  })
+})
+
 scenario('Искусственный профиль, безопасный текст, обновление и отключение', async context => {
   const app = await openApp(context, fakeProfile)
   const { page } = app

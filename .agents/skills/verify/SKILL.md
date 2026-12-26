@@ -33,6 +33,7 @@ npm run build && node --test --test-name-pattern='При расширении о
 ## Observe the affected behavior
 
 - **Connecting a folder.** The first screen stays empty until the user explicitly connects a source. Verify cancel, duplicate rejection, rename, restart, disable, reconnect and remove. Confirm the original database stays intact. The WebView harness substitutes the picker and isolates settings. Separately check the system picker with a hidden test directory on macOS and Linux.
+- **Session detail.** Load an older page and seek to an early event. Refresh History, Statistics, Workspaces and Settings. The viewer should request no messages or command output on these pages. Return to Activity and verify the early event is still visible and new events appear at the end.
 
 - **Import.** Try one profile and two with overlapping IDs. Refresh and restart. Expect no duplicate events, cross-profile reads or changes to the input database and logs. Check file contents before and after. SQLite may create WAL sidecars as described in the data boundaries.
 - **Links.** Check a native child and an explicit CLI launch. Verify ambiguous launches stay unlinked, conflicting direct evidence cannot confirm a parent, and a probable match stays labeled as such. For launcher changes check redirected output, exit status and the receipt.

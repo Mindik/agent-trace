@@ -5,7 +5,7 @@ import { historyRows } from './metrics'
 import { demo } from './demo'
 import { language } from './i18n'
 
-export function useMonitor(graphActive: Ref<boolean>) {
+export function useMonitor(activityActive: Ref<boolean>, graphActive: Ref<boolean>) {
   const snapshot = shallowRef<Snapshot>({ revision: 0, sources: [], runs: [] })
   const exampleStarted = ref<number | null>(null)
   const example = computed(() => exampleStarted.value == null ? null : demo(exampleStarted.value, language.value))
@@ -106,9 +106,9 @@ export function useMonitor(graphActive: Ref<boolean>) {
     const id = ++detailRequest
     const key = selected.value
     detailError.value = false
-    if (!key || example.value) {
+    if (!activityActive.value || !key || example.value) {
       loading.value = false
-      detail.value = example.value?.details[key]
+      if (activityActive.value) detail.value = example.value?.details[key]
       return
     }
 
@@ -155,8 +155,9 @@ export function useMonitor(graphActive: Ref<boolean>) {
     }
   }
 
-  watch(selected, () => {
-    detail.value = undefined
+  // Invalidate late responses on navigation, but keep loaded pages for the same session.
+  watch([selected, activityActive], ([key], [previousKey]) => {
+    if (key !== previousKey) detail.value = undefined
     void loadDetail()
   }, { flush: 'sync' })
 
@@ -168,7 +169,7 @@ export function useMonitor(graphActive: Ref<boolean>) {
     if (example.value) return
     if (!current.value) selected.value = preferred()
     else if (loading.value) pendingDetail = true
-    else await loadDetail()
+    else if (activityActive.value) await loadDetail()
   }
 
   async function refresh(force = false) {
