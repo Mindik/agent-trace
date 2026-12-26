@@ -34,7 +34,7 @@
     "@tauri-apps/cli": "^2.8.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "playwright-core": "^1.55.0",
-    "typescript": "~5.9.2",
+    "typescript": "~7.1.2",
     "vite": "^7.1.0",
     "vue-tsc": "^3.0.0"
   }
