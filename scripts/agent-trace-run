@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+launcher="$project/crates/trace/target/release/agent-trace-run"
+if [ ! -x "$launcher" ]; then
+  echo 'AgentTrace launcher is not built. Run npm run build:launcher in the project.' >&2
+  exit 1
+fi
+exec "$launcher" "$@"

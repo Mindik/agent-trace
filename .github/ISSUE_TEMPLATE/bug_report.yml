@@ -1,0 +1,36 @@
+name: Bug report / Ошибка
+description: Reproduce a problem using sample data / Воспроизвести на вымышленных данных
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For security issues use the [security policy](https://github.com/Mindik/agent-trace/blob/main/SECURITY.md).
+        Use fictional data. Do not attach real profiles, transcripts, credentials, private paths or raw logs.
+
+        Об уязвимостях сообщай [приватно](https://github.com/Mindik/agent-trace/blob/main/SECURITY.md).
+        Используй вымышленные данные. Не прикладывай реальные сессии, ключи, личные пути и журналы.
+  - type: input
+    id: version
+    attributes:
+      label: AgentTrace version or commit / Версия или коммит
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: OS and architecture / ОС и архитектура
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Шаги для воспроизведения
+      description: Prefer the built-in demo / По возможности используй встроенный пример
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior / Ожидание и результат
+    validations:
+      required: true

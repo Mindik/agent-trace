@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: '1'
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Audit the tree and Git history
+        run: npm run audit:public
+
+      - name: Prepare WebKitGTK and Chromium
+        run: |
+          bash scripts/ci/linux-deps.sh
+          npm ci --ignore-scripts --no-audit
+          ./node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+
+      - name: Check release metadata and Rust formatting
+        run: |
+          bash scripts/ci/check-version.sh
+          cargo fmt --manifest-path crates/trace/Cargo.toml --all --check
+          cargo fmt --manifest-path src-tauri/Cargo.toml --all --check
+      - name: Run core tests, type checking, production build and browser tests
+        run: npm run check
+      - name: Check core and desktop targets
+        run: |
+          cargo clippy --locked --manifest-path crates/trace/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --locked --manifest-path src-tauri/Cargo.toml --release --all-targets -- -D warnings
+          cargo test --locked --manifest-path src-tauri/Cargo.toml --release --lib --bins
+      - name: Exercise the native WebView on synthetic profiles
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          NO_AT_BRIDGE: '1'
+        run: xvfb-run -a -s '-screen 0 1728x1000x24' dbus-run-session -- npm run test:window

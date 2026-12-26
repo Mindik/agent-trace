@@ -1,0 +1,45 @@
+# Building and releasing AgentTrace
+
+[English README](../README.md) · [Русская версия](../README.ru.md)
+
+## Review a change
+
+[CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main`, and merge queue checks. Require the **Verify** check on `main`. Protect creation, updates and deletion of `v*` tags with a separate [tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository). Review workflow changes before merging them.
+
+The job checks out the full history and runs `npm run audit:public` before installing dependencies. It checks version consistency, formatting and Clippy on both crates, runs the core and desktop tests, builds the Vue interface, tests it in Chromium, and exercises the native WebView under Xvfb. It uses synthetic profiles. Keep real logs, screenshots and signing credentials out of commits, CI and release notes.
+
+Before changing repository visibility, follow [the publication checklist](PUBLICATION.md). Release packaging reads locked Cargo sources for the runner's target and writes `RUST_NOTICES.txt` into the app and launcher archive. These notices include upstream authors' public license credits. Review dependency and notice changes together. Build-time and development tools are outside the runtime list.
+
+## Build a preview
+
+Open **Actions → Release → Run workflow**, select a reviewed branch and run it. A manual run builds artifacts without creating a tag or GitHub release. The workflow must already exist on the default branch. The [Release workflow](../.github/workflows/release.yml) repeats CI and runs native builds on [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
+Download the combined **AgentTrace** artifact within seven days. It contains `SHA256SUMS` and six files.
+
+| Platform | Desktop app | Optional launcher |
+| --- | --- | --- |
+| macOS, Apple silicon | `AgentTrace-macos-arm64.zip` | `agent-trace-run-macos-arm64.tar.gz` |
+| Ubuntu 24.04, x86-64 | `AgentTrace-linux-amd64.deb` | `agent-trace-run-linux-amd64.tar.gz` |
+| Ubuntu 24.04, ARM64 | `AgentTrace-linux-arm64.deb` | `agent-trace-run-linux-arm64.tar.gz` |
+
+The macOS binaries use ad hoc signatures and have no Apple notarization. Gatekeeper may block them. Use a local source build if your Mac requires a trusted developer signature. Linux packages use the Ubuntu 24.04 system libraries. Check compatibility before recommending them on other distributions.
+
+After extracting the combined artifact, verify all six files in the same directory.
+
+```sh
+# macOS
+shasum -a 256 -c SHA256SUMS
+
+# Linux
+sha256sum --check SHA256SUMS
+```
+
+These hashes detect missing files and changes since the manifest was generated. Check the source commit and the workflow run separately. Try the app with its built-in example on each supported platform. Check language switching, navigation to a child session, graph fitting and playback. Inspect the archives, notices and screenshots for anything private. The workflow remaps Rust build paths and scans the packaged executables, but automated checks can miss sensitive content.
+
+## Prepare a draft
+
+1. Set the same stable `X.Y.Z` version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json` and both Cargo manifests. Refresh both Cargo lockfiles. Run `bash scripts/ci/check-version.sh vX.Y.Z` with the actual tag, then run the checks above.
+2. Merge the reviewed commit into `main`. Check the public author and tagger identity before pushing a new release tag. The new tag and its metadata become visible to repository readers immediately, even while the release remains a draft.
+3. When authorized to create the tag, push only the new `vX.Y.Z` tag at the reviewed commit. The workflow checks the version, requires the commit to be on `main`, reruns CI and rebuilds all targets. A moved or deleted tag does not trigger a new draft.
+4. Only the final **Draft release** job has write access. It rechecks the tag object and hashes, then uses [`gh release create --verify-tag --draft`](https://cli.github.com/manual/gh_release_create) without checking out or running repository code. It never publishes the release.
+5. Inspect the draft, its seven attachments and the checksums. Write release notes with user-visible changes, supported platforms, known limitations and signing status. Publish manually after approval. If a previous run left a partial draft, review it first. The workflow does not overwrite existing releases.

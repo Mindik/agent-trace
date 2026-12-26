@@ -1,0 +1,40 @@
+{
+  "name": "agent-trace",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local desktop viewer for Codex sessions, agent handoffs and token usage",
+  "license": "MIT",
+  "author": "Mindik (https://github.com/Mindik)",
+  "repository": "github:Mindik/agent-trace",
+  "engines": { "node": ">=22.12.0" },
+  "type": "module",
+  "scripts": {
+    "build": "vue-tsc --noEmit && vite build",
+    "tauri": "tauri",
+    "package": "tauri build --bundles app",
+    "build:launcher": "cargo build --locked --release --manifest-path crates/trace/Cargo.toml --bin agent-trace-run",
+    "doctor": "node scripts/doctor.mjs",
+    "audit:public": "node scripts/audit-public.mjs",
+    "test:audit": "node --test tests/audit-public.mjs tests/rust-notices.mjs",
+    "test": "npm run build && npm run test:ui",
+    "test:ui": "node --test tests/ui.mjs tests/metrics.mjs tests/i18n.mjs",
+    "test:core": "cargo test --locked --manifest-path crates/trace/Cargo.toml",
+    "test:window": "cargo run --locked --manifest-path src-tauri/Cargo.toml --release --example check_window",
+    "check": "npm run test:audit && npm run test:core && npm test"
+  },
+  "dependencies": {
+    "@primer/octicons": "^19.44.0",
+    "@tauri-apps/api": "^2.8.0",
+    "quasar": "^2.18.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@quasar/vite-plugin": "^1.10.0",
+    "@tauri-apps/cli": "^2.8.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "playwright-core": "^1.55.0",
+    "typescript": "~5.9.2",
+    "vite": "^7.1.0",
+    "vue-tsc": "^3.0.0"
+  }
+}
