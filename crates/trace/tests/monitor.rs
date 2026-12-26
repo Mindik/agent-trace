@@ -1,5 +1,5 @@
 //! Exercise the same public boundary as the desktop shell, without local profiles.
-use agent_trace_core::monitor::{Monitor, Session, Snapshot};
+use agent_trace_core::monitor::{validate_profile, Monitor, ProfileConfig, Session, Snapshot};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
@@ -13,6 +13,17 @@ use tempfile::{tempdir, TempDir};
 const STATE: &str = "state_5.sqlite";
 const HISTORY: &str = "thread_history_1.sqlite";
 const TASK: &str = "Synthetic private task: verify an offline import in the example project.";
+
+fn config(id: &str, root: &Path) -> ProfileConfig {
+    ProfileConfig {
+        id: id.into(),
+        name: "Example".into(),
+        directory: root.canonicalize().unwrap_or_else(|_| root.to_owned()),
+        icon: "terminal".into(),
+        color: "blue".into(),
+        enabled: true,
+    }
+}
 
 fn profile() -> TempDir {
     let dir = tempdir().unwrap();
@@ -116,6 +127,122 @@ fn contents(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
 }
 
 #[test]
+fn empty_and_disabled_sources_ignore_receipts_and_unrelated_changes() {
+    let dir = profile();
+    let mut disabled = config("ignored", dir.path());
+    disabled.enabled = false;
+    for profiles in [vec![], vec![disabled]] {
+        let count = profiles.len();
+        let links = tempdir().unwrap();
+        let pending = links.path().join("receipts");
+        let mut monitor = Monitor::new(profiles).with_receipts(Some(pending.clone()));
+        let first = monitor.refresh(false);
+        assert_eq!(first.sources.len(), count);
+        assert!(first.sources.iter().all(|s| s.state == "disabled"));
+        assert!(first.runs.is_empty());
+        let revision = first.revision;
+
+        fs::create_dir(pending).unwrap();
+        session(dir.path(), &format!("changed-{count}"), "cli");
+        assert_eq!(monitor.refresh(false).revision, revision);
+        assert_eq!(monitor.refresh(true).revision, revision);
+    }
+}
+
+#[test]
+fn validation_accepts_partial_profiles_but_reports_missing_and_incompatible_sources() {
+    let empty = tempdir().unwrap();
+    let root = empty.path().canonicalize().unwrap();
+    assert_eq!(validate_profile(&root), Err("missing"));
+    assert!(!root.join(STATE).exists());
+    assert_eq!(validate_profile(&root.join("missing")), Err("missing"));
+    assert_eq!(validate_profile(Path::new("relative")), Err("unavailable"));
+
+    Connection::open(root.join(STATE))
+        .unwrap()
+        .execute_batch("CREATE TABLE threads(title TEXT)")
+        .unwrap();
+    assert_eq!(validate_profile(&root), Err("unavailable"));
+    // SQLite resolves ID and id alike, but the catalog projects exact field names.
+    Connection::open(root.join(STATE))
+        .unwrap()
+        .execute_batch("ALTER TABLE threads ADD COLUMN ID TEXT")
+        .unwrap();
+    assert_eq!(validate_profile(&root), Err("unavailable"));
+
+    let dir = profile();
+    let root = dir.path().canonicalize().unwrap();
+    let original = contents(&root);
+    assert_eq!(validate_profile(&root), Ok(()));
+    assert!(original == contents(&root));
+    fs::rename(root.join(HISTORY), root.join("history.bak")).unwrap();
+    let partial = contents(&root);
+    assert_eq!(validate_profile(&root), Ok(()));
+    assert!(partial == contents(&root));
+}
+
+#[test]
+fn duplicate_config_entries_cannot_mix_directories_or_keys() {
+    let first = profile();
+    let second = profile();
+    session(first.path(), "shared", "vscode");
+    session(second.path(), "shared", "vscode");
+    let mut monitor = Monitor::new(vec![
+        config("first", first.path()),
+        config("first", second.path()),
+        config("second", first.path()),
+        config("malformed:id", second.path()),
+        config("second", second.path()),
+    ]);
+    let snapshot = monitor.refresh(false);
+    assert_eq!(snapshot.sources.len(), 2);
+    assert_eq!(snapshot.runs.len(), 2);
+    assert_eq!(snapshot.sources[0].id, "first");
+    assert_eq!(snapshot.sources[1].id, "second");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlink_cannot_replace_a_saved_profile_between_refresh_and_selection() {
+    use std::os::unix::fs::symlink;
+
+    let parent = tempdir().unwrap();
+    let root = parent.path().canonicalize().unwrap().join("chosen");
+    let selected = profile();
+    let other = profile();
+    session(selected.path(), "shared", "vscode");
+    let log = session(other.path(), "shared", "vscode");
+    append(
+        &log,
+        json!({"type":"event_msg","payload":{"type":"token_count","info":{
+            "last_token_usage":{"total_tokens":777},"model_context_window":4096
+        }}}),
+    );
+    let original = contents(other.path());
+    fs::rename(selected.path(), &root).unwrap();
+    let saved = config("first", &root);
+    let mut monitor = Monitor::new(vec![saved.clone()]);
+    assert_eq!(monitor.refresh(false).sources[0].state, "ready");
+    assert!(monitor
+        .detail("first:shared", None)
+        .unwrap()
+        .context
+        .is_none());
+
+    fs::rename(&root, selected.path()).unwrap();
+    symlink(other.path(), &root).unwrap();
+    assert_eq!(validate_profile(&root), Err("unavailable"));
+    assert!(monitor.detail("first:shared", None).is_none());
+    assert!(monitor.metrics(&["first:shared".into()]).is_empty());
+    for mut instance in [monitor, Monitor::new(vec![saved])] {
+        let snapshot = instance.refresh(false);
+        assert_eq!(snapshot.sources[0].state, "unavailable");
+        assert!(snapshot.runs.is_empty());
+    }
+    assert!(original == contents(other.path()));
+}
+
+#[test]
 fn refresh_and_restart_preserve_a_native_link_without_duplicating_events_or_writing_sources() {
     let dir = profile();
     let root = dir.path();
@@ -150,20 +277,20 @@ fn refresh_and_restart_preserve_a_native_link_without_duplicating_events_or_writ
         json!({"type":"userMessage","content":[{"type":"text","text":html}]}),
     );
     let before = contents(root);
-    let mut monitor = Monitor::new(vec![root.to_owned()]);
-    let snapshot = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let snapshot = monitor.refresh(false);
     let revision = snapshot.revision;
     assert_eq!(snapshot.sources[0].state, "ready");
     assert_eq!(snapshot.runs.len(), 2);
-    assert_eq!(find(snapshot, "Desktop:main").thread.tokens, Some(9200));
-    assert_eq!(monitor.refresh(&[], false).revision, revision);
-    let detail = monitor.detail("Desktop:main", None).unwrap();
+    assert_eq!(find(snapshot, "first:main").thread.tokens, Some(9200));
+    assert_eq!(monitor.refresh(false).revision, revision);
+    let detail = monitor.detail("first:main", None).unwrap();
     assert!(detail.available);
     assert_eq!(detail.events.len(), 1);
     assert_eq!(detail.events[0].text, html);
     let context = detail.context.unwrap();
     assert_eq!((context.used, context.limit), (930, 4096));
-    let worker = monitor.detail("Desktop:worker", None).unwrap();
+    let worker = monitor.detail("first:worker", None).unwrap();
     assert!(worker.context.is_none());
     assert_eq!(worker.handoffs.len(), 1);
     assert_eq!(worker.handoffs[0].text, "Review the importer");
@@ -177,14 +304,14 @@ fn refresh_and_restart_preserve_a_native_link_without_duplicating_events_or_writ
         json!({"type":"agentMessage","phase":"final_answer","text":"Done","padding":"x".repeat(8192)}),
     );
     let updated = contents(root);
-    assert!(monitor.refresh(&[], false).revision > revision);
-    for mut instance in [monitor, Monitor::new(vec![root.to_owned()])] {
-        let snapshot = instance.refresh(&[], false);
+    assert!(monitor.refresh(false).revision > revision);
+    for mut instance in [monitor, Monitor::new(vec![config("first", root)])] {
+        let snapshot = instance.refresh(false);
         assert_eq!(snapshot.runs.len(), 2);
-        let worker = find(snapshot, "Desktop:worker");
-        assert_eq!(worker.parent.as_deref(), Some("Desktop:main"));
+        let worker = find(snapshot, "first:worker");
+        assert_eq!(worker.parent.as_deref(), Some("first:main"));
         assert_eq!(worker.evidence, Some("native"));
-        let detail = instance.detail("Desktop:main", None).unwrap();
+        let detail = instance.detail("first:main", None).unwrap();
         assert_eq!(
             detail
                 .events
@@ -194,7 +321,7 @@ fn refresh_and_restart_preserve_a_native_link_without_duplicating_events_or_writ
             [1, 2]
         );
         assert_eq!(detail.events[1].text, "Done");
-        let page = instance.detail("Desktop:main", Some(2)).unwrap();
+        let page = instance.detail("first:main", Some(2)).unwrap();
         assert_eq!(page.events.len(), 1);
         assert_eq!(page.events[0].text, html);
         assert!(page.context.is_none());
@@ -208,7 +335,13 @@ fn identical_ids_are_scoped_by_profile_and_disabled_sources_leave_no_links_or_de
     let desktop = profile();
     let cli = profile();
     session(desktop.path(), "shared", "vscode");
-    session(cli.path(), "shared", "exec");
+    let child_log = session(cli.path(), "shared", "exec");
+    append(
+        &child_log,
+        json!({"type":"event_msg","payload":{"type":"token_count","info":{
+            "last_token_usage":{"total_tokens":701},"model_context_window":4096
+        }}}),
+    );
     event(
         &Connection::open(desktop.path().join(HISTORY)).unwrap(),
         "shared",
@@ -216,12 +349,15 @@ fn identical_ids_are_scoped_by_profile_and_disabled_sources_leave_no_links_or_de
         launch(Some("shared")),
     );
     let original = [contents(desktop.path()), contents(cli.path())];
-    let mut monitor = Monitor::new(vec![desktop.path().to_owned(), cli.path().to_owned()]);
-    let snapshot = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![
+        config("first", desktop.path()),
+        config("second", cli.path()),
+    ]);
+    let snapshot = monitor.refresh(false);
     assert_eq!(snapshot.runs.len(), 2);
-    assert_eq!(find(snapshot, "Desktop:shared").parent, None);
-    let child = find(snapshot, "codex2:shared");
-    assert_eq!(child.parent.as_deref(), Some("Desktop:shared"));
+    assert_eq!(find(snapshot, "first:shared").parent, None);
+    let child = find(snapshot, "second:shared");
+    assert_eq!(child.parent.as_deref(), Some("first:shared"));
     assert_eq!(child.evidence, Some("id"));
 
     let json = serde_json::to_value(snapshot).unwrap();
@@ -242,34 +378,48 @@ fn identical_ids_are_scoped_by_profile_and_disabled_sources_leave_no_links_or_de
     assert!(!encoded.contains(TASK));
     assert!(!encoded.contains("rollout-shared.jsonl"));
     assert!(!encoded.contains("OpenAI Codex v"));
+    let metrics = monitor.metrics(&["first:shared".into(), "second:shared".into()]);
+    assert!(metrics["first:shared"].context.is_none());
+    assert_eq!(metrics["second:shared"].context.as_ref().unwrap().used, 701);
     assert!(monitor
-        .detail("codex2:shared", None)
+        .detail("second:shared", None)
         .unwrap()
         .events
         .is_empty());
     assert_eq!(
-        monitor.detail("Desktop:shared", None).unwrap().events.len(),
+        monitor.detail("first:shared", None).unwrap().events.len(),
         1
     );
     assert!(monitor.detail("shared", None).is_none());
 
-    let disabled = monitor.refresh(
-        &[desktop
-            .path()
-            .canonicalize()
-            .unwrap()
-            .to_string_lossy()
-            .into()],
-        false,
-    );
+    let mut first = config("first", desktop.path());
+    let mut second = config("second", cli.path());
+    first.enabled = false;
+    let mut monitor = Monitor::new(vec![first.clone(), second.clone()]);
+    let disabled = monitor.refresh(false);
     assert_eq!(disabled.sources[0].state, "disabled");
     assert_eq!(disabled.runs.len(), 1);
     assert_eq!(disabled.runs[0].parent, None);
     assert_eq!(disabled.runs[0].evidence, None);
-    assert!(monitor.detail("Desktop:shared", None).is_none());
+    assert!(monitor.detail("first:shared", None).is_none());
+    assert!(monitor.metrics(&["first:shared".into()]).is_empty());
 
-    let restored = monitor.refresh(&[], false);
-    assert_eq!(find(restored, "codex2:shared").evidence, Some("id"));
+    first.enabled = true;
+    second.name = "Работа: CLI".into();
+    second.icon = "briefcase".into();
+    second.color = "purple".into();
+    let mut monitor = Monitor::new(vec![second.clone(), first]);
+    let restored = monitor.refresh(false);
+    let source = &restored.sources[0];
+    assert_eq!(source.id, second.id);
+    assert_eq!(source.name, second.name);
+    assert_eq!(source.icon, second.icon);
+    assert_eq!(source.color, second.color);
+    let child = find(restored, "second:shared");
+    assert_eq!(child.profile_id, second.id);
+    assert_eq!(child.profile, second.name);
+    assert_eq!(child.parent.as_deref(), Some("first:shared"));
+    assert_eq!(child.evidence, Some("id"));
     assert!(original == [contents(desktop.path()), contents(cli.path())]);
 }
 
@@ -287,8 +437,11 @@ fn ambiguous_launch_stays_unlinked_until_its_existing_wal_row_receives_a_session
     event(&writer, "parent", 1, launch(None));
     let rowid = writer.last_insert_rowid();
 
-    let mut monitor = Monitor::new(vec![desktop.path().to_owned(), cli.path().to_owned()]);
-    let first = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![
+        config("first", desktop.path()),
+        config("second", cli.path()),
+    ]);
+    let first = monitor.refresh(false);
     assert_eq!(first.runs.len(), 3);
     assert!(first
         .runs
@@ -305,11 +458,11 @@ fn ambiguous_launch_stays_unlinked_until_its_existing_wal_row_receives_a_session
     assert_eq!(changes, 1);
     let wal = desktop.path().join(format!("{HISTORY}-wal"));
     let before = fs::read(&wal).unwrap();
-    let updated = monitor.refresh(&[], false);
+    let updated = monitor.refresh(false);
     assert!(updated.revision > revision);
-    assert_eq!(find(updated, "codex2:a").parent, None);
-    let b = find(updated, "codex2:b");
-    assert_eq!(b.parent.as_deref(), Some("Desktop:parent"));
+    assert_eq!(find(updated, "second:a").parent, None);
+    let b = find(updated, "second:b");
+    assert_eq!(b.parent.as_deref(), Some("first:parent"));
     assert_eq!(b.evidence, Some("id"));
     assert!(before == fs::read(&wal).unwrap());
 }
@@ -341,11 +494,11 @@ fn latest_public_item_orders_inactive_sessions_even_without_turns() {
         )
         .unwrap();
 
-    let mut monitor = Monitor::new(vec![root.to_owned()]);
-    let first = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let first = monitor.refresh(false);
     assert_eq!(first.sources[0].state, "ready");
     assert!(first.runs.iter().all(|run| run.turn.is_none()));
-    assert_eq!(first.runs[0].key, "Desktop:first");
+    assert_eq!(first.runs[0].key, "first:first");
     assert_eq!(first.runs[0].thread.updated, 130000);
     assert_eq!(first.runs[1].thread.updated, 125000);
 
@@ -358,8 +511,8 @@ fn latest_public_item_orders_inactive_sessions_even_without_turns() {
         .unwrap();
     let wal = root.join(format!("{HISTORY}-wal"));
     let before = fs::read(&wal).unwrap();
-    let second = monitor.refresh(&[], false);
-    assert_eq!(second.runs[0].key, "Desktop:second");
+    let second = monitor.refresh(false);
+    assert_eq!(second.runs[0].key, "first:second");
     assert_eq!(second.runs[0].thread.updated, 140000);
     assert_eq!(second.runs[1].thread.updated, 135000);
     assert!(before == fs::read(&wal).unwrap());
@@ -370,8 +523,8 @@ fn latest_public_item_orders_inactive_sessions_even_without_turns() {
         .unwrap();
     drop(writer);
     let original = contents(root);
-    let mut restarted = Monitor::new(vec![root.to_owned()]);
-    let final_snapshot = restarted.refresh(&[], false);
+    let mut restarted = Monitor::new(vec![config("first", root)]);
+    let final_snapshot = restarted.refresh(false);
     assert_eq!(final_snapshot.runs[0].thread.updated, 140000);
     assert_eq!(final_snapshot.runs[1].thread.updated, 135000);
     assert!(original == contents(root));
@@ -395,22 +548,22 @@ fn partial_profile_keeps_catalog_without_inventing_a_missing_parent_or_creating_
     let missing = root.join("missing");
     let initial = contents(root);
 
-    let mut monitor = Monitor::new(vec![root.to_owned(), missing.clone()]);
-    let snapshot = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![config("first", root), config("second", &missing)]);
+    let snapshot = monitor.refresh(false);
     assert_eq!(snapshot.sources[0].state, "partial");
     assert_eq!(snapshot.sources[1].state, "missing");
-    let orphan = find(snapshot, "Desktop:orphan");
+    let orphan = find(snapshot, "first:orphan");
     assert_eq!(orphan.parent, None);
     assert_eq!(orphan.evidence, None);
-    let detail = monitor.detail("Desktop:orphan", None).unwrap();
+    let detail = monitor.detail("first:orphan", None).unwrap();
     assert!(!detail.available);
     assert!(detail.events.is_empty());
     assert!(!missing.exists());
     assert!(initial == contents(root));
 
     fs::rename(backup, history).unwrap();
-    assert_eq!(monitor.refresh(&[], false).sources[0].state, "ready");
-    assert!(monitor.detail("Desktop:orphan", None).unwrap().available);
+    assert_eq!(monitor.refresh(false).sources[0].state, "ready");
+    assert!(monitor.detail("first:orphan", None).unwrap().available);
 }
 
 #[test]
@@ -448,12 +601,12 @@ fn settings_use_each_turns_byte_range_and_id_even_when_the_last_turn_is_still_ru
         .unwrap();
     let initial = contents(root);
 
-    let mut monitor = Monitor::new(vec![root.to_owned()]);
-    let snapshot = monitor.refresh(&[], false);
-    let latest = find(snapshot, "Desktop:main").turn.as_ref().unwrap();
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let snapshot = monitor.refresh(false);
+    let latest = find(snapshot, "first:main").turn.as_ref().unwrap();
     assert_eq!(latest.status, "inProgress");
     assert_eq!(latest.started, 130000);
-    let detail = monitor.detail("Desktop:main", None).unwrap();
+    let detail = monitor.detail("first:main", None).unwrap();
     assert_eq!(detail.settings.len(), 3);
     let first = &detail.settings[0];
     assert_eq!((first.ordinal, first.at), (10, 110000));
@@ -469,9 +622,9 @@ fn settings_use_each_turns_byte_range_and_id_even_when_the_last_turn_is_still_ru
     assert_eq!(last.model.as_deref(), Some("large"));
     assert_eq!(last.effort.as_deref(), Some("high"));
     assert_eq!(last.cwd.as_deref(), Some("/example"));
-    let batch = monitor.metrics(&["Desktop:main".into(), "nonexistent".into()]);
+    let batch = monitor.metrics(&["first:main".into(), "nonexistent".into()]);
     assert_eq!(batch.len(), 1);
-    let node = &batch["Desktop:main"];
+    let node = &batch["first:main"];
     assert_eq!(node.settings.len(), 3);
     assert_eq!(node.settings[1].effort, None);
     assert_eq!(node.settings[2].model, last.model);
@@ -480,7 +633,7 @@ fn settings_use_each_turns_byte_range_and_id_even_when_the_last_turn_is_still_ru
     assert!(projection.get("events").is_none());
     assert!(projection.get("handoffs").is_none());
     assert!(monitor
-        .detail("Desktop:main", Some(10))
+        .detail("first:main", Some(10))
         .unwrap()
         .settings
         .is_empty());
@@ -515,10 +668,10 @@ fn symlinked_history_and_log_cannot_expose_another_profile_with_the_same_id() {
     symlink(other.path().join(HISTORY), root.join(HISTORY)).unwrap();
     symlink(&other_log, &local_log).unwrap();
 
-    let mut monitor = Monitor::new(vec![root.to_owned()]);
-    let snapshot = monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let snapshot = monitor.refresh(false);
     assert_eq!(snapshot.sources[0].state, "partial");
-    let detail = monitor.detail("Desktop:shared", None).unwrap();
+    let detail = monitor.detail("first:shared", None).unwrap();
     assert!(!detail.available);
     assert!(detail.context.is_none());
     assert!(detail.events.is_empty());
@@ -529,22 +682,22 @@ fn symlinked_history_and_log_cannot_expose_another_profile_with_the_same_id() {
 fn active_log_updates_trigger_a_new_snapshot_without_sqlite_writes() {
     let dir = profile();
     let log = session(dir.path(), "selected", "vscode");
-    let mut monitor = Monitor::new(vec![dir.path().to_owned()]);
-    let first = monitor.refresh(&[], false).revision;
+    let mut monitor = Monitor::new(vec![config("first", dir.path())]);
+    let first = monitor.refresh(false).revision;
     assert!(monitor
-        .detail("Desktop:selected", None)
+        .detail("first:selected", None)
         .unwrap()
         .context
         .is_none());
-    assert_eq!(monitor.refresh(&[], false).revision, first);
+    assert_eq!(monitor.refresh(false).revision, first);
     append(
         &log,
         json!({"type":"event_msg","payload":{"type":"token_count","info":{
             "last_token_usage":{"total_tokens":777},"model_context_window":4096
         }}}),
     );
-    assert_ne!(monitor.refresh(&[], false).revision, first);
-    let detail = monitor.detail("Desktop:selected", None).unwrap();
+    assert_ne!(monitor.refresh(false).revision, first);
+    let detail = monitor.detail("first:selected", None).unwrap();
     assert_eq!(detail.context.unwrap().used, 777);
 }
 
@@ -566,16 +719,16 @@ fn an_index_pointing_to_another_session_in_the_same_profile_cannot_mix_logs() {
             [other.to_str().unwrap()],
         )
         .unwrap();
-    let mut monitor = Monitor::new(vec![dir.path().to_owned()]);
-    monitor.refresh(&[], false);
+    let mut monitor = Monitor::new(vec![config("first", dir.path())]);
+    monitor.refresh(false);
     assert!(monitor
-        .detail("Desktop:selected", None)
+        .detail("first:selected", None)
         .unwrap()
         .context
         .is_none());
     assert_eq!(
         monitor
-            .detail("Desktop:other", None)
+            .detail("first:other", None)
             .unwrap()
             .context
             .unwrap()
@@ -602,20 +755,20 @@ fn explicit_receipt_joins_profiles_even_when_output_is_redirected() {
         fs::write(path, row.to_string()).unwrap();
     };
     write(first);
-    let mut monitor = Monitor::new(vec![a.path().to_owned(), b.path().to_owned()])
+    let mut monitor = Monitor::new(vec![config("first", a.path()), config("second", b.path())])
         .with_receipts(Some(receipts.path().to_owned()));
-    let snapshot = monitor.refresh(&[], false);
+    let snapshot = monitor.refresh(false);
     let linked = snapshot.runs.iter().find(|r| r.thread.id == child).unwrap();
-    assert_eq!(linked.parent, Some(format!("Desktop:{first}")));
+    assert_eq!(linked.parent, Some(format!("first:{first}")));
     assert_eq!(linked.evidence, Some("recorded"));
     write("44444444-4444-4444-4444-444444444444");
     assert!(monitor
-        .refresh(&[], true)
+        .refresh(true)
         .runs
         .iter()
         .all(|r| r.parent.is_none()));
     write(second);
-    let changed = monitor.refresh(&[], true);
+    let changed = monitor.refresh(true);
     assert!(changed.runs.iter().all(|r| r.parent.is_none()));
 }
 
@@ -638,22 +791,25 @@ fn contradictory_cli_headers_cannot_be_resolved_by_a_single_receipt() {
     .unwrap();
 
     let history = Connection::open(desktop.path().join(HISTORY)).unwrap();
-    let mut monitor = Monitor::new(vec![desktop.path().to_owned(), cli.path().to_owned()])
-        .with_receipts(Some(receipts.path().to_owned()));
-    let key = format!("codex2:{child}");
+    let mut monitor = Monitor::new(vec![
+        config("first", desktop.path()),
+        config("second", cli.path()),
+    ])
+    .with_receipts(Some(receipts.path().to_owned()));
+    let key = format!("second:{child}");
 
     // A prompt match to another parent does not conflict with the receipt.
     for (parent, header) in [(second, None), (first, Some(child))] {
         event(&history, parent, 1, launch(header));
-        let linked = find(monitor.refresh(&[], true), &key);
-        assert_eq!(linked.parent, Some(format!("Desktop:{first}")));
+        let linked = find(monitor.refresh(true), &key);
+        assert_eq!(linked.parent, Some(format!("first:{first}")));
         assert_eq!(linked.evidence, Some("recorded"));
     }
 
     event(&history, second, 2, launch(Some(child)));
     let before = [contents(desktop.path()), contents(cli.path())];
     for force in [false, true] {
-        let unlinked = find(monitor.refresh(&[], force), &key);
+        let unlinked = find(monitor.refresh(force), &key);
         assert_eq!(unlinked.parent, None);
         assert_eq!(unlinked.evidence, None);
     }
@@ -664,8 +820,8 @@ fn contradictory_cli_headers_cannot_be_resolved_by_a_single_receipt() {
         .execute("DELETE FROM thread_items WHERE thread_id = ?1", [second])
         .unwrap();
     event(&history, first, 2, launch(Some(child)));
-    let linked = find(monitor.refresh(&[], true), &key);
-    assert_eq!(linked.parent, Some(format!("Desktop:{first}")));
+    let linked = find(monitor.refresh(true), &key);
+    assert_eq!(linked.parent, Some(format!("first:{first}")));
     assert_eq!(linked.evidence, Some("recorded"));
 }
 
@@ -675,19 +831,19 @@ fn disabling_a_directory_survives_reordering_the_profile_list() {
     let cli = profile();
     session(cli.path(), "hidden", "exec");
     session(desktop.path(), "visible", "vscode");
-    let disabled = vec![cli
-        .path()
-        .canonicalize()
-        .unwrap()
-        .to_string_lossy()
-        .to_string()];
+    let mut disabled = config("second", cli.path());
+    disabled.enabled = false;
+    let visible = config("first", desktop.path());
     for roots in [
-        vec![desktop.path().to_owned(), cli.path().to_owned()],
-        vec![cli.path().to_owned()],
+        vec![visible.clone(), disabled.clone()],
+        vec![disabled.clone(), visible],
+        vec![disabled],
     ] {
         let mut monitor = Monitor::new(roots);
-        let snapshot = monitor.refresh(&disabled, false);
+        let snapshot = monitor.refresh(false);
         assert!(snapshot.runs.iter().all(|r| r.thread.id != "hidden"));
         assert!(snapshot.sources.iter().any(|s| s.state == "disabled"));
+        assert!(monitor.detail("second:hidden", None).is_none());
+        assert!(monitor.metrics(&["second:hidden".into()]).is_empty());
     }
 }

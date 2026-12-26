@@ -5,6 +5,7 @@ import octicons from '@primer/octicons'
 
 // Expose only path data for the icons used in the app.
 const names = [
+  'plus', 'pencil', 'person', 'briefcase', 'code', 'check', 'trash',
   'alert', 'arrow-right', 'archive', 'check-circle-fill', 'check-circle', 'chevron-down',
   'chevron-right', 'chevron-left', 'clock', 'comment', 'device-desktop', 'file-directory',
   'gear', 'globe', 'git-branch', 'graph', 'history', 'info', 'issue-opened', 'link', 'list-unordered',

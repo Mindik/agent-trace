@@ -12,6 +12,7 @@ Start at the repository root. Read [the plan](../../../PLAN.md), [product behavi
 | Layer | Command | Evidence |
 | --- | --- | --- |
 | Rust import and launcher | `npm run test:core` | Tests in [the core](../../../crates/trace/src/) and [integration suite](../../../crates/trace/tests/) |
+| Native profile settings | `cargo test --locked --release --manifest-path src-tauri/Cargo.toml --lib --bins` | Synthetic folders, persistence, invalid input and concurrent instances |
 | Vue and Chromium | `npm test` | Fresh production assets, demo and simulated IPC in [browser tests](../../../tests/browser.mjs) |
 | Repository privacy | `npm run test:audit` and `npm run audit:ci` | Synthetic scanner cases and a separate check of this checkout |
 | Combined checks | `npm run check` | Audit tests, core, types, production build and Chromium |
@@ -30,6 +31,8 @@ npm run build && node --test --test-name-pattern='При расширении о
 ```
 
 ## Observe the affected behavior
+
+- **Connecting a folder.** The first screen stays empty until the user explicitly connects a source. Verify cancel, duplicate rejection, rename, restart, disable, reconnect and remove. Confirm the original database stays intact. The WebView harness substitutes the picker and isolates settings. Separately check the system picker with a hidden test directory on macOS and Linux.
 
 - **Import.** Try one profile and two with overlapping IDs. Refresh and restart. Expect no duplicate events, cross-profile reads or changes to the input database and logs. Check file contents before and after. SQLite may create WAL sidecars as described in the data boundaries.
 - **Links.** Check a native child and an explicit CLI launch. Verify ambiguous launches stay unlinked, conflicting direct evidence cannot confirm a parent, and a probable match stays labeled as such. For launcher changes check redirected output, exit status and the receipt.

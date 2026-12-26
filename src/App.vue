@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { ui, language, locale } from './i18n'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { QDialog, QToggle } from 'quasar'
 import { useGraphWindow } from './useGraphWindow'
 import { useMonitor } from './useMonitor'
-import { directory, label, modeText, type Source } from './model'
+import { useProfileEditor } from './useProfileEditor'
+import ProfileSettings from './ProfileSettings.vue'
+import SourceIcon from './SourceIcon.vue'
+import { directory, label, modeText, sourceMap } from './model'
 import { settingAt } from './timeline'
 import Icon from './Icon.vue'
 import SessionList from './SessionList.vue'
@@ -20,10 +23,6 @@ const tabs = [
 const modes = [
   ['feed', 'list-unordered'], ['graph', 'workflow'], ['time', 'clock'],
 ] as const
-const health = computed<Record<Source['state'], string>>(() => ({
-  ready: ui.value.connected, partial: ui.value.partial, missing: ui.value.missing,
-  disabled: ui.value.disabled, unavailable: ui.value.unavailable,
-}))
 const page = ref<typeof tabs[number][0]>('activity')
 const mode = ref<typeof modes[number][0]>('graph')
 const dark = ref(localStorage.getItem('theme') === 'dark')
@@ -33,9 +32,16 @@ watch(dark, isDark => {
 }, { immediate: true })
 
 const {
-  snapshot, selected, runs, tasks, current, task, loading, detail, now, metrics, visibleKeys,
-  showingDemo, refreshing, detailError, error, toggle, setDemo, refresh, loadDetail,
+  snapshot, sources, selected, runs, tasks, current, task, loading, detail, now, metrics, visibleKeys,
+  showingDemo, refreshing, detailError, error, updateProfile, setDemo, refresh, loadDetail,
 } = useMonitor(computed(() => page.value === 'activity' && mode.value === 'graph'))
+provide(sourceMap, computed(() => new Map(sources.value.map(s => [s.id, s]))))
+const editor = useProfileEditor(sources, refreshing, updateProfile)
+
+async function connectFirst() {
+  if (await editor.choose()) navigate('settings')
+}
+
 const cursor = ref<number | null>(null)
 const openBranches = ref(new Set<string>())
 const { expanded, expand } = useGraphWindow()
@@ -69,6 +75,7 @@ function openSearch() {
 }
 
 function navigate(next: typeof page.value) {
+  if (page.value !== next && (page.value === 'settings' || editor.pending || editor.message)) editor.cancel()
   page.value = next
   window.scrollTo(0, 0)
 }
@@ -145,13 +152,25 @@ function selectSession(key: string) {
 
   <main>
     <div v-if="error && !showingDemo" class="notice warn" role="alert">
-      {{ ui.refreshError }} <button class="btn" @click="refresh(true)">{{ ui.retry }}</button>
+      {{ error === 'settings' ? ui.profileSettings : ui.refreshError }} <button class="btn" @click="refresh(true)">{{ ui.retry }}</button>
     </div>
     <template v-if="page === 'activity'">
       <div v-if="!task || !current" class="empty">
-        <template v-if="refreshing">
+        <template v-if="refreshing && !snapshot.revision">
           <h1>{{ ui.reading }}</h1>
           <p>{{ ui.firstLoad }}</p>
+        </template>
+        <template v-else-if="!sources.length && !error">
+          <Icon name="file-directory" class="welcome-folder" />
+          <h1>{{ ui.welcome }}</h1>
+          <p>{{ ui.welcomeHint }} <code>~/.codex</code>.</p>
+          <div class="row">
+            <button class="btn primary" :disabled="editor.busy" @click="connectFirst">
+              <Icon name="file-directory" />{{ ui.chooseFolder }}
+            </button>
+            <button class="btn" :disabled="editor.pending" @click="changeDemo">{{ ui.openDemo }}</button>
+          </div>
+          <p v-if="editor.message" class="profile-error" role="alert">{{ editor.message }}</p>
         </template>
         <template v-else>
           <h1>{{ ui.noSessions }}</h1>
@@ -198,26 +217,13 @@ function selectSession(key: string) {
     <div v-else-if="page === 'settings'" class="content">
       <h1>{{ ui.settings }}</h1>
       <p class="sub muted">{{ ui.settingsHint }}</p>
-      <div class="box">
+      <div v-if="showingDemo" class="box">
         <div class="topbar"><b>{{ ui.sources }}</b></div>
-        <div v-if="showingDemo" class="settings row">{{ ui.demoHint }}
+        <div class="settings row">{{ ui.demoHint }}
           <button class="btn" @click="changeDemo">{{ ui.exitDemo }}</button>
         </div>
-        <template v-else>
-          <div v-for="source in snapshot.sources" :key="source.name" class="settings row">
-            <Icon :name="source.name === 'Desktop' ? 'device-desktop' : 'terminal'" />
-            <b>{{ source.name }}</b><code>{{ source.directory }}</code>
-            <span :class="source.state === 'ready' ? 'green' : 'muted'">{{ health[source.state] }}</span>
-            <button class="btn" :disabled="refreshing" @click="toggle(source.directory)">
-              {{ source.state === 'disabled' ? ui.connect : ui.disconnect }}
-            </button>
-          </div>
-          <div class="settings row">
-            <Icon name="lock" />{{ ui.readOnlyHint }}
-            <button class="btn" @click="changeDemo">{{ ui.openDemo }}</button>
-          </div>
-        </template>
       </div>
+      <ProfileSettings v-else :sources="sources" :editor="editor" @demo="changeDemo" @connected="navigate('activity')" />
       <div class="box appearance">
         <div class="topbar"><b>{{ ui.interface }}</b></div>
         <label class="settings row">
@@ -231,7 +237,7 @@ function selectSession(key: string) {
           <QToggle v-model="dark" color="primary" class="end" :aria-label="ui.dark" />
         </div>
       </div>
-      <p class="muted foot">{{ ui.preferencesHint }} <code>AGENT_TRACE_PROFILES</code>.</p>
+      <p class="muted foot">{{ ui.preferencesHint }}</p>
     </div>
     <Browse v-else :page="page" :runs="runs" :now="now" @select="select" @search="openSearch" />
   </main>
@@ -243,7 +249,7 @@ function selectSession(key: string) {
       <div id="results">
         <button v-for="(run, i) in matches" :id="'hit-' + i" :key="run.key" class="tree"
           :class="{ sel: i === resultIndex }" @click="select(run.key)">
-          <Icon :name="run.parent ? 'git-branch' : 'repo'" />
+          <SourceIcon :run="run" />
           <span class="short">{{ run.title }}</span>
           <small class="end">{{ label(run) }} · {{ directory(run.cwd) }}</small>
         </button>

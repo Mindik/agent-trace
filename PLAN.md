@@ -6,6 +6,8 @@ Follow one local Codex task from Desktop through built-in agents and CLI session
 
 The desktop viewer, optional CLI launcher and synthetic demo are implemented. The first release targets Apple silicon, Intel Macs and Ubuntu 24.04 on x86-64 and ARM64. The interface and contributor guides support English and Russian. Keep unsupported histories explicit. Do not infer agent intent from messages.
 
+The viewer starts with no sources. The native picker connects one Codex folder at a time. Exercise cancellation, validation, per-source appearance, restart, disconnection and removal before shipping.
+
 ## Before distribution
 
 - Work from a full clean clone. Run the [verification checklist](.agents/skills/verify/SKILL.md) with synthetic data.

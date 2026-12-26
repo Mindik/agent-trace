@@ -37,7 +37,7 @@ export function demo(now: number, language: 'en' | 'ru' = 'ru'): { snapshot: Sna
     const ended = end == null ? null : at(end)
 
     runs.push({
-      key, title, profile, parent, cwd,
+      key, title, profile, profile_id: profile, parent, cwd,
       source: agent ? 'agent' : profile === 'Desktop' ? 'desktop' : 'exec',
       evidence: agent ? 'native' : parent ? 'id' : null,
       role: agent ? key : null, agent_path: agent ? ownerPath + '/' + key : '/root',
@@ -240,8 +240,8 @@ export function demo(now: number, language: 'en' | 'ru' = 'ru'): { snapshot: Sna
   const snapshot: Snapshot = {
     runs, revision: 1,
     sources: [
-      { name: 'Desktop', directory: '~/.codex', state: 'ready' },
-      { name: 'codex2', directory: '~/.codex-cli', state: 'ready' },
+      { id: 'Desktop', name: 'Desktop', icon: 'device-desktop', color: 'blue', directory: '~/.codex', state: 'ready' },
+      { id: 'codex2', name: 'codex2', icon: 'terminal', color: 'purple', directory: '~/.codex-cli', state: 'ready' },
     ],
   }
   return { snapshot, details }

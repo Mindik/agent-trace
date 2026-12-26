@@ -40,6 +40,8 @@ export async function openApp(context, init, fixture, locale = 'ru-RU') {
   return {
     page, errors,
     button: name => page.getByRole('button', { name, exact: true }).click(),
+    nameProfile: value => page.getByRole('textbox', { name: 'Имя', exact: true }).fill(value),
+    language: (name, value) => page.getByRole('combobox', { name }).selectOption(value),
     section: name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click(),
     groupAction: (group, action) => group.getByRole('button', { name: action }).click(),
     pick: key => page.locator('.node[data-key="' + key + '"]').click(),
@@ -72,15 +74,20 @@ export async function openApp(context, init, fixture, locale = 'ru-RU') {
   }
 }
 
-// The browser gets exactly the three IPC commands exposed by the app, with synthetic data.
+// Simulate the native profile store and picker without granting the page filesystem access.
 export function fakeProfile(fixture) {
   const run = {
-    key: 'Desktop:demo', profile: 'Desktop', source: 'desktop', cwd: '/example', mode: 'read-only',
+    key: 'Desktop:demo', profile_id: 'Desktop', profile: 'Desktop', source: 'desktop', cwd: '/example', mode: 'read-only',
     title: 'Проверка обновления', parent: null, archived: false, tokens: 321, turn: null,
     created: Date.now() - 15000, updated: Date.now(), model: null, effort: null,
   }
+  const primary = {
+    id: 'Desktop', name: 'Desktop', directory: '/example', state: 'ready', icon: 'device-desktop', color: 'blue',
+  }
+  const initial = fixture?.picks ? [] : [primary]
   let runs = [run]
   if (fixture === 'wide') {
+    initial.push({ id: 'codex2', name: 'codex2', directory: '/cli', state: 'ready', icon: 'terminal', color: 'purple' })
     // One root with 130 probable CLI launches, 3 confirmed launches, and 60 native agents.
     const now = Date.now()
     const roles = ['scout', 'builder', 'reviewer', 'test-writer']
@@ -98,7 +105,7 @@ export function fakeProfile(fixture) {
       const ended = status === 'inProgress' ? null : started + 76000
       const title = i === 191 ? 'Нагрузочный тест' : i === 192 ? 'Проверка миграции' : 'Сценарий ' + (i + 1)
       runs.push({
-        ...run, title, role, profile, evidence, parent: run.key, source: cli ? 'exec' : 'agent',
+        ...run, title, role, profile, profile_id: profile, evidence, parent: run.key, source: cli ? 'exec' : 'agent',
         key: profile + ':' + i, agent_path: cli ? '/root' : '/root/' + role + i,
         created: started, updated: ended ?? now, turn: { started, ended, status, duration: ended && ended - started },
         model: cli ? 'gpt-6' : 'gpt-5.4', effort: cli ? 'high' : 'medium', tokens: 9000 + i * 57,
@@ -108,29 +115,72 @@ export function fakeProfile(fixture) {
 
   let revision = 0
   let extra = false
-  let disabled
+  let pending
+  // Only the test double writes this key. It survives a page reload, like preferences in Rust.
+  const sources = JSON.parse(sessionStorage.getItem('mock-sources')) ?? initial
+  const calls = []
+  window.profileCalls = calls
+  const active = r => sources.some(s => s.id === r.profile_id && s.state !== 'disabled')
+
+  function snapshot() {
+    if (fixture?.picks) {
+      runs = sources.map(({ id, name }) => ({ ...run, key: id + ':demo', profile_id: id, profile: name }))
+    }
+    return structuredClone({ revision: ++revision, runs: runs.filter(active), sources })
+  }
+
   window.isTauri = true
   window.__TAURI_INTERNALS__ = {
-    async invoke(command, args) {
+    async invoke(command, args = {}) {
       if (command === 'snapshot') {
-        const off = args.disabled.includes('/example')
-        if (!args.force && disabled === off && args.previous === revision) return null
-        disabled = off
+        if ('disabled' in args) throw Error('Список источников хранится в приложении')
+        if (revision && !args.force && args.previous === revision) return null
         extra ||= args.force
         if (Array.isArray(fixture)) {
           const frame = fixture[Math.min(revision, fixture.length - 1)]
           runs = frame.map(session => ({ ...run, ...session }))
         }
-        return {
-          revision: ++revision, runs: off ? [] : runs,
-          sources: [{ name: run.profile, directory: '/example', state: off ? 'disabled' : 'ready' }],
-        }
+        return snapshot()
       }
-      if (command === 'metrics' && !disabled) {
-        return Object.fromEntries(args.keys.map(key => [key, { settings: [], context: null }]))
+      if (command === 'pick_profile') {
+        calls.push({ command, args })
+        const index = Number(sessionStorage.getItem('mock-pick'))
+        const path = fixture.picks[index]
+        sessionStorage.setItem('mock-pick', index + 1)
+        if (fixture.delayPicker) await new Promise(resolve => { window.completePicker = resolve })
+        if (path === null) return null
+        if (!path.startsWith('/')) throw path
+        pending = { directory: path, ticket: 'ticket-' + (index + 1) }
+        return { ...pending }
+      }
+      if (command === 'discard_profile') {
+        calls.push({ command, args })
+        pending = undefined
+        return
+      }
+      if (command === 'update_profile') {
+        calls.push({ command, args: JSON.parse(JSON.stringify(args)) })
+        const { kind, id, ticket, name, icon, color, enabled } = args.change
+        if (kind === 'add' && pending && ticket === pending.ticket) {
+          sources.push({ id: 'source-' + ticket, name, icon, color, directory: pending.directory, state: 'ready' })
+          pending = undefined
+        } else {
+          const source = sources.find(item => item.id === id)
+          if (!source) throw Error('Неизвестный источник')
+          if (kind === 'enable') source.state = enabled ? 'ready' : 'disabled'
+          else if (kind === 'edit') Object.assign(source, { name, icon, color })
+          else if (kind === 'remove') sources.splice(sources.indexOf(source), 1)
+          else throw Error('Неожиданное изменение источника')
+        }
+        sessionStorage.setItem('mock-sources', JSON.stringify(sources))
+        return snapshot()
+      }
+      if (command === 'metrics') {
+        return Object.fromEntries(runs.filter(r => active(r) && args.keys.includes(r.key))
+          .map(r => [r.key, { settings: [], context: null }]))
       }
       const target = runs.find(r => r.key === args.key)
-      if (command !== 'detail' || disabled || !target) throw Error('Неожиданный запрос')
+      if (command !== 'detail' || !target || !active(target)) throw Error('Неожиданный запрос')
       const texts = [fixture === 'wide' ? target.title : '<strong>Только текст</strong>']
       if (extra) texts.push('Новое событие')
       return {

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ui, formats } from './i18n'
-import { computed, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
+import SourceIcon from './SourceIcon.vue'
 import Icon from './Icon.vue'
 import StateDot from './StateDot.vue'
-import { directory, fmtDuration, fmtTime, label, modeText, num, status, statusText, type Run } from './model'
+import { directory, fmtDuration, fmtTime, label, modeText, num, sourceMap, status, statusText, type Run } from './model'
 import { historyRows, midnight, statistics, workspaceRows, type tokenCount } from './metrics'
 
 const props = defineProps<{
@@ -78,9 +79,11 @@ function chartLabel(day: typeof stats.value.chart[number]) {
   return [formats.value.day.format(day.day), amount(day.tokens), ...detail].join('  /  ')
 }
 
+const sources = inject(sourceMap)!
+const colors = computed(() => new Map(Array.from(sources.value.values(), s => [s.name, s.color])))
 function color(index: number) {
-  return ['var(--blue)', 'var(--violet)', 'var(--green)', 'var(--orange)'][index]
-    ?? 'hsl(' + (index * 137 % 360) + ' 64% 48%)'
+  const name = stats.value.profiles[index]!
+  return 'var(--source-' + (colors.value.get(name) ?? 'blue') + ')'
 }
 
 function pickSession(event: Event) {
@@ -186,7 +189,7 @@ function participants(runs: Run[]) {
               </button>
             </td>
             <td :title="row.root.cwd">{{ directory(row.root.cwd) }}</td>
-            <td :title="row.root.profile">{{ row.root.profile }}</td>
+            <td :title="row.root.profile"><SourceIcon :run="row.root" /> {{ row.root.profile }}</td>
             <td :title="row.probable ? ui.probableHint : undefined">
               {{ row.probable ? '≈' : '' }}{{ num(row.count) }}
             </td>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ui, formats } from './i18n'
 import { computed, ref } from 'vue'
-import { endTime, fmtDuration, fmtTime, label, num, status, statusText, type Detail, type Entry, type Run, type Setting } from './model'
+import { endTime, fmtDuration, fmtTime, label, num, sourceLabel, status, statusText, type Detail, type Entry, type Run, type Setting } from './model'
 import { changes, timeline } from './timeline'
 import Icon from './Icon.vue'
 import StateDot from './StateDot.vue'
@@ -51,10 +51,10 @@ function pending(entry: Entry) {
 function who(path: string) {
   if (path === '/root') {
     const current = props.run
-    const owner = props.members.find(r => r.profile === current.profile && r.source !== 'agent')
+    const owner = props.members.find(r => r.profile_id === current.profile_id && r.source !== 'agent')
     if (owner) return label(owner)
   }
-  return props.members.find(r => r.profile === props.run.profile && r.agent_path === path)?.role
+  return props.members.find(r => r.profile_id === props.run.profile_id && r.agent_path === path)?.role
     || path.split('/').pop() || path
 }
 </script>
@@ -63,6 +63,7 @@ function who(path: string) {
   <div class="detail row">
     <h2>{{ label(run) }}<template v-if="run.title !== label(run)"> · {{ run.title }}</template></h2>
     <span class="badge"><StateDot :state="state" />{{ statusText[state] }}</span>
+    <small v-if="sourceLabel(run)" class="origin">{{ sourceLabel(run) }}</small>
     <button v-if="parent && run.evidence" class="end small" :class="{warn: run.evidence === 'probable'}"
       :title="run.evidence === 'probable' ? ui.matchReason : parent.title"
       @click="emit('select', parent.key)">
@@ -174,7 +175,7 @@ function who(path: string) {
 
 <style scoped>
 .detail, .filter-row, .event .row { flex-wrap: wrap }
-.detail h2 { overflow-wrap: anywhere; max-width: 100% }
+.detail h2, .detail .origin { overflow-wrap: anywhere; max-width: 100% }
 .detail button { max-width: 100%; white-space: normal; color: var(--muted) }
 .detail button.warn { color: var(--orange) }
 .prop { min-width: 0; align-content: start; overflow-wrap: anywhere }

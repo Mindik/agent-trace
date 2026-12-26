@@ -18,6 +18,20 @@ Open **Settings → Open demo**. If the history is empty, the same button is on 
 
 Choose **English** or **Русский** in **Settings → Language**. The first launch follows the system language for Russian and uses English otherwise. Messages, commands and paths from your profile stay in their original form.
 
+## Connect local Codex profiles
+
+AgentTrace starts with an empty list. Open the app normally, including after upgrading from a preview that found folders automatically. You only need to connect each folder once.
+
+1. Click **Choose folder**. Select the Codex home folder containing `state_5.sqlite`, usually `~/.codex`. Hidden folders are shown in the picker. If Desktop and the CLI share this folder, add it once.
+2. Enter a unique name, pick an icon and color, then click **Connect**. The first connection opens **Activity**.
+3. For another account or installation with a separate folder, use **Settings → History sources → Add source**. You can rename a source without losing links. **Disconnect** pauses reading. **Edit → Remove source** forgets the folder and leaves Codex files in place.
+
+Only the desktop viewer needs to be open. It doesn't start Codex or require a launcher. Without `thread_history_1.sqlite`, you can still see the session list, but the event feed is unavailable.
+
+The viewer opens `state_5.sqlite` and `thread_history_1.sqlite` read-only and reads selected events from matching local session logs. SQLite may create temporary WAL sidecar files. Available fields depend on the Codex version and retained history. The visible window checks for updates every five seconds.
+
+AgentTrace has no telemetry and needs no API keys. Session text and command output can contain secrets. Use the demo for screenshots and read the [data boundaries](docs/SECURITY.md) before sharing anything.
+
 ## Build from source
 
 Use Node.js 24 with npm, stable Rust with Cargo, and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/). On macOS install the Xcode command line tools. On Linux you need a C/C++ toolchain, GTK 3 and WebKitGTK 4.1. See the [Ubuntu package list](scripts/ci/linux-deps.sh).
@@ -32,18 +46,6 @@ npm run tauri build -- --no-bundle -- --locked
 ```
 
 The app runs without a server. For an app bundle on macOS use `npm run package`. For a Debian package on Linux use `npm run tauri build -- --bundles deb`. The [release guide](docs/RELEASING.md) covers separate builds for Apple silicon and Intel Macs, Ubuntu 24.04 on x86-64 and ARM64, and checksum verification. The prebuilt Linux launcher requires glibc 2.39 or later. macOS preview builds have an ad hoc signature and no Apple notarization. Gatekeeper may block downloaded copies.
-
-## Connect local Codex profiles
-
-AgentTrace looks for `~/.codex` and optionally `~/.codex-cli`. To start with other folders, pass absolute paths in order. The first is labeled Desktop, the second codex2. Disable individual sources under **Settings**.
-
-```sh
-AGENT_TRACE_PROFILES="$HOME/.codex:$HOME/.codex-alt" ./src-tauri/target/release/agent-trace
-```
-
-The viewer opens `state_5.sqlite` and `thread_history_1.sqlite` read-only and reads selected events from matching local session logs. SQLite may create temporary WAL sidecar files. Available fields depend on the Codex version and retained history. The visible window checks for updates every five seconds.
-
-AgentTrace has no telemetry and needs no API keys. Session text and command output can contain secrets. Use the demo for screenshots and read the [data boundaries](docs/SECURITY.md) before sharing anything.
 
 ## How links are established
 
