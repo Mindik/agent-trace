@@ -12,6 +12,8 @@ Both workflows use `npm run audit:ci` to check for secrets, paths and private fi
 
 Release packaging reads locked Cargo sources for the runner's target and writes `RUST_NOTICES.txt` into the app and launcher archive. These notices include upstream authors' public license credits. Review dependency and notice changes together. Build-time and development tools are outside the runtime list.
 
+The Linux release script omits the [prebuilt Tauri media plugin](https://github.com/tauri-apps/tauri/pull/16711). AgentTrace does not enable the asset protocol that uses it. The script updates package metadata and verifies the unpacked files. Revisit this step before enabling `asset://` media.
+
 ## Build a preview
 
 Open **Actions → Release → Run workflow**, select a reviewed branch and run it. A manual run builds artifacts without creating a tag or GitHub release. The workflow must already exist on the default branch. The [Release workflow](../.github/workflows/release.yml) repeats CI and runs native builds on [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
@@ -36,7 +38,7 @@ shasum -a 256 -c SHA256SUMS
 sha256sum --check SHA256SUMS
 ```
 
-These hashes detect missing files and changes since the manifest was generated. Check the source commit and the workflow run separately. Try the app with its built-in example on each supported platform. Check language switching, navigation to a child session, graph fitting and playback. Inspect the archives, notices and screenshots for anything private. The workflow remaps Rust build paths and scans the packaged executables, but automated checks can miss sensitive content.
+These hashes detect missing files and changes since the manifest was generated. Check the source commit and the workflow run separately. Try the app with its built-in example on each supported platform. Check language switching, navigation to a child session, graph fitting and playback. Inspect the archives, notices and screenshots for anything private. The workflow remaps Rust build paths and scans all regular files in the staged packages. Automated checks can miss sensitive content.
 
 ## Prepare a draft
 

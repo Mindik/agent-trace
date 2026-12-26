@@ -42,6 +42,7 @@ cp LICENSE docs/design/OCTICONS-LICENSE.txt THIRD_PARTY_NOTICES.md "$stage/cli/"
 
 if [[ "$bundle" == app ]]; then
   app=src-tauri/target/release/bundle/macos/AgentTrace.app
+  packaged="$app"
   desktop="$app/Contents/MacOS/agent-trace"
   resources="$app/Contents/Resources"
   codesign --force --sign - "$app"
@@ -51,10 +52,18 @@ if [[ "$bundle" == app ]]; then
 else
   packages=(src-tauri/target/release/bundle/deb/*.deb)
   test "${#packages[@]}" -eq 1
-  deb="${packages[0]}"
+  # Revisit packaging if the app ever starts using asset:// media.
+  jq -e '.app.security.assetProtocol.enable != true' src-tauri/tauri.conf.json >/dev/null
+  features=$(cargo tree --locked --offline --manifest-path src-tauri/Cargo.toml \
+    --target "$host" --features tauri/custom-protocol --edges features -i tauri)
+  [[ "$features" != *'tauri feature "protocol-asset"'* ]]
+  deb="$stage/AgentTrace.deb"
+  bash scripts/ci/package-deb.sh "${packages[0]}" "$deb"
   test "$(dpkg-deb -f "$deb" Architecture)" = "${target#linux-}"
   test "$(dpkg-deb -f "$deb" Version)" = "$(jq -r .version package.json)"
-  dpkg-deb -x "$deb" "$stage/desktop"
+  packaged="$stage/desktop"
+  dpkg-deb --raw-extract "$deb" "$packaged"
+  (cd "$packaged" && md5sum -c DEBIAN/md5sums)
   desktop="$stage/desktop/usr/bin/agent-trace"
   resources="$stage/desktop/usr/lib/$(jq -er .productName src-tauri/tauri.conf.json)"
 fi
@@ -63,7 +72,7 @@ test -x "$desktop"
 for notice in LICENSE OCTICONS-LICENSE.txt THIRD_PARTY_NOTICES.md RUST_NOTICES.txt; do
   cmp "$stage/cli/$notice" "$resources/$notice"
 done
-node scripts/audit-public.mjs --binary "$desktop" "$stage/cli/agent-trace-run" "$resources/RUST_NOTICES.txt"
+find "$packaged" "$stage/cli" -type f -print0 | xargs -0 node scripts/audit-public.mjs --binary
 
 if [[ "$bundle" == app ]]; then
   ditto -c -k --norsrc --keepParent "$app" "$output/AgentTrace-$target.zip"
