@@ -6,6 +6,44 @@ AgentTrace is a local desktop app for following work across Codex Desktop, built
 
 ![A sample task moving from Desktop to a CLI session and a reviewer](docs/design/graph-en.png)
 
+## Download [v0.1.0](https://github.com/Mindik/agent-trace/releases/tag/v0.1.0) · Pre-release
+
+Choose **one** desktop app. The separate `agent-trace-run` launcher is optional. No terminal setup or API key is needed to view sessions.
+
+| System | Processor | Download |
+| --- | --- | --- |
+| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-macos-arm64.zip) |
+| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-macos-x64.zip) |
+| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-linux-amd64.deb) |
+| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-linux-arm64.deb) |
+
+On a Mac, check **Apple menu → About This Mac**. An Apple M-series chip means Apple silicon. On Ubuntu, `dpkg --print-architecture` prints `amd64` or `arm64`.
+
+<details>
+<summary>Verify a single download with SHA-256</summary>
+
+Save [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/SHA256SUMS) next to the file. Open a terminal in that folder and run the command for your system. Replace the example filename with the exact name from the table.
+
+**macOS**
+
+```sh
+grep -F '  AgentTrace-macos-arm64.zip' SHA256SUMS | shasum -a 256 -c -
+```
+
+**Ubuntu**
+
+```sh
+grep -F '  AgentTrace-linux-amd64.deb' SHA256SUMS | sha256sum -c -
+```
+
+Expect your filename followed by `OK`. If verification fails, stop and check the file and release version.
+
+</details>
+
+**macOS.** Unzip the download, move `AgentTrace.app` to Applications and open it. This preview has an ad hoc signature and no Apple notarization. If macOS cannot verify the developer, [review Apple's guidance](https://support.apple.com/en-us/102445). Only approve the app in **System Settings → Privacy & Security** if you trust the source. Stop if macOS reports malware.
+
+**Ubuntu.** Open the DEB with App Center and install it. Alternatively, in the download folder run `sudo apt install ./AgentTrace-linux-amd64.deb` using your package's filename. Launch **AgentTrace** from the app menu.
+
 ## Try a trace
 
 Open **Settings → Open demo**. If the history is empty, the same button is on the start screen. The demo uses fictional sessions and works without a Codex account.
@@ -20,7 +58,7 @@ Choose **English** or **Русский** in **Settings → Language**. The first
 
 ## Connect local Codex profiles
 
-AgentTrace starts with an empty list. Open the app normally, including after upgrading from a preview that found folders automatically. You only need to connect each folder once.
+If you opened the demo, click **Exit demo**. AgentTrace starts with no connected folders. Choose each folder once, including after upgrading from a preview that found folders automatically.
 
 1. Click **Choose folder**. Select the Codex home folder containing `state_5.sqlite`, usually `~/.codex`. Hidden folders are shown in the picker. If Desktop and the CLI share this folder, add it once.
 2. Enter a unique name, pick an icon and color, then click **Connect**. The first connection opens **Activity**.
@@ -45,7 +83,7 @@ npm run tauri build -- --no-bundle -- --locked
 ./src-tauri/target/release/agent-trace
 ```
 
-The app runs without a server. For an app bundle on macOS use `npm run package`. For a Debian package on Linux use `npm run tauri build -- --bundles deb`. The [release guide](docs/RELEASING.md) covers separate builds for Apple silicon and Intel Macs, Ubuntu 24.04 on x86-64 and ARM64, and checksum verification. The prebuilt Linux launcher requires glibc 2.39 or later. macOS preview builds have an ad hoc signature and no Apple notarization. Gatekeeper may block downloaded copies.
+The app runs without a server. For an app bundle on macOS use `npm run package`. For a Debian package on Linux use `npm run tauri build -- --bundles deb`. See the [release guide](docs/RELEASING.md) for packaging and verification.
 
 ## How links are established
 
@@ -60,7 +98,15 @@ Short prompts are excluded from text matching. Ambiguous matches can remain sepa
 
 ### Optional launcher for redirected output
 
-With an existing `codex2` executable on `PATH`, an agent can start a fresh task from a Codex session with `CODEX_THREAD_ID` set.
+An agent can start a new task from a Codex session with `CODEX_THREAD_ID` set and an existing `codex2` executable on `PATH`. The Linux launcher requires glibc 2.39 or later.
+
+If you downloaded the matching `agent-trace-run` archive, extract it. From that folder, specify your project's absolute path after `-C`.
+
+```sh
+./agent-trace-run exec -C "/path/to/project" --sandbox read-only "Review the latest change and report your findings"
+```
+
+To build the launcher from source and review AgentTrace itself, run these commands from the repository root.
 
 ```sh
 npm run build:launcher

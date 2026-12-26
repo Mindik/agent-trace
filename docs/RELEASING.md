@@ -31,7 +31,7 @@ Download the combined **AgentTrace** artifact within seven days. It contains `SH
 
 The macOS binaries use ad hoc signatures and have no Apple notarization. Gatekeeper may block them. Use a local source build if your Mac requires a trusted developer signature. Linux packages use the Ubuntu 24.04 system libraries. The prebuilt launcher requires glibc 2.39 or later on both architectures. Check compatibility before recommending them on other distributions.
 
-After extracting the combined artifact, verify all eight files in the same directory.
+The [English](../README.md) and [Russian](../README.ru.md) installation guides explain how to verify one download. For the release review, extract the combined artifact and verify all eight files in the same directory.
 
 ```sh
 # macOS
@@ -45,8 +45,9 @@ These hashes detect missing files and changes since the manifest was generated. 
 
 ## Prepare a draft
 
-1. Set the same stable `X.Y.Z` version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json` and both Cargo manifests. Refresh both Cargo lockfiles. Run `bash scripts/ci/check-version.sh vX.Y.Z` with the actual tag, then run the checks above.
+1. Set the same `X.Y.Z` version in `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json` and both Cargo manifests. Refresh both Cargo lockfiles. Update the versioned download and checksum links in both READMEs. Use the exact tag for a pre-release because GitHub excludes pre-releases from the latest stable download. Run `bash scripts/ci/check-version.sh vX.Y.Z` with the actual tag, then run the checks above.
 2. Merge the reviewed commit into `main`. Check the public author and tagger identity before pushing a new release tag. The new tag and its metadata become visible to repository readers immediately, even while the release remains a draft.
 3. When authorized to create the tag, push only the new `vX.Y.Z` tag at the reviewed commit. The workflow checks the version, requires the commit to be on `main`, reruns CI and rebuilds all targets. A moved or deleted tag does not trigger a new draft.
 4. Only the final **Draft release** job has write access. It rechecks the tag object and hashes, then uses [`gh release create --verify-tag --draft`](https://cli.github.com/manual/gh_release_create) without checking out or running repository code. It never publishes the release.
-5. Inspect the draft, its nine attachments and the checksums. Write release notes with user-visible changes, supported platforms, known limitations and signing status. Publish manually after approval. If a previous run left a partial draft, review it first. The workflow does not overwrite existing releases.
+5. Inspect the draft, its nine attachments and the checksums. Write release notes with user-visible changes, supported platforms, known limitations and signing status. For a preview, mark the draft as a pre-release before publishing. Publish manually after approval. If a previous run left a partial draft, review it first. The workflow does not overwrite existing releases.
+6. While signed out, open the published release and verify the download links in both READMEs. Check the downloaded packages against the published manifest and try the single-file commands with only one package present.
