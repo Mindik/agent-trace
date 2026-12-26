@@ -4,8 +4,12 @@
 use serde_json::{json, Value};
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
-    os::unix::fs::PermissionsExt,
+    io::{Read, Write},
+    net::Shutdown,
+    os::{
+        fd::OwnedFd,
+        unix::{fs::PermissionsExt, net::UnixStream},
+    },
     path::Path,
     process::{Command, Stdio},
     thread,
@@ -224,16 +228,17 @@ fn closed_destination_fails_even_for_a_short_header() {
             r#"printf '%s' "$BANNER" >&2"#
         };
         let (_dir, mut cmd) = launcher(script);
-        let (reader, writer) = io::pipe().unwrap();
-        drop(reader);
+        let (_reader, writer) = UnixStream::pair().unwrap();
+        writer.shutdown(Shutdown::Write).unwrap();
+        let output = OwnedFd::from(writer);
         cmd.arg("exec");
         if json {
-            cmd.arg("--json").stdout(writer);
+            cmd.arg("--json").stdout(output);
         } else {
-            cmd.stderr(writer);
+            cmd.stderr(output);
         }
         let output = cmd.output().unwrap();
-        assert!(!output.status.success());
+        assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty() && output.stderr.is_empty());
     }
 }
@@ -242,20 +247,23 @@ fn closed_destination_fails_even_for_a_short_header() {
 fn closed_destination_after_header_fails_even_if_cli_succeeds() {
     let (_dir, mut cmd) =
         launcher(r#"printf '%s\n' "$START"; read -r ready; printf 'private answer'"#);
-    let (mut reader, writer) = io::pipe().unwrap();
+    let (mut reader, writer) = UnixStream::pair().unwrap();
     let mut child = cmd
         .args(["exec", "--json"])
         .stdin(Stdio::piped())
-        .stdout(writer)
+        .stdout(OwnedFd::from(writer.try_clone().unwrap()))
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     let mut header = [0; START.len() + 1];
     reader.read_exact(&mut header).unwrap();
-    drop(reader);
+    assert_eq!(&header, format!("{START}\n").as_bytes());
+    // A parallel spawn can hold a copy of the reader. Disable writes on the
+    // shared socket itself before allowing the fake CLI to send its reply.
+    writer.shutdown(Shutdown::Write).unwrap();
     child.stdin.take().unwrap().write_all(b"ready\n").unwrap();
     let output = child.wait_with_output().unwrap();
-    assert!(!output.status.success());
+    assert_eq!(output.status.code(), Some(1));
     assert!(output.stderr.is_empty());
 }
 
