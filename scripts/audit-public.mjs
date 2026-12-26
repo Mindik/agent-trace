@@ -23,7 +23,7 @@ const email = /[\w.%+-]{1,64}@(?:[\w-]+\.)+[a-z]{2,}\b/ig
 const publicAddress = /(?:@users\.noreply\.github\.com|^noreply@github\.com|@example\.(?:com|org|net|invalid|test)|@2x\.png)$/i
 const findings = new Set()
 
-function inspect(data, source, binary = false) {
+function inspect(data, source, { binary = false, commit = false } = {}) {
   const text = data.toString(binary ? 'latin1' : 'utf8')
   for (const [kind, pattern] of rules) {
     if (pattern.test(text)) findings.add(source + ' — ' + kind)
@@ -31,7 +31,9 @@ function inspect(data, source, binary = false) {
   if (/"started_ms"\s*:\s*[1-9]\d*/.test(text) && receiptFields.every(field => field.test(text))) {
     findings.add(source + ' — launch receipt')
   }
-  if (!binary && text.match(email)?.some(address => !publicAddress.test(address))) {
+  // Dependabot signs its commits with GitHub Support. Keep checking every other address.
+  const mailText = commit ? text.replace(/^Signed-off-by: dependabot\[bot\] <support@github\.com>$/gm, '') : text
+  if (!binary && mailText.match(email)?.some(address => !publicAddress.test(address))) {
     findings.add(source + ' — email')
   }
 }
@@ -111,7 +113,7 @@ function repository() {
       seen.add(id)
       if (type === 'tree') return trees.add(id)
       if (type === 'blob') return blobs.set(id, { source: 'history ' + id.slice(0, 12) })
-      inspect(data, type + ' ' + id.slice(0, 12))
+      inspect(data, type + ' ' + id.slice(0, 12), { commit: type === 'commit' })
       const target = data.toString('ascii', 0, data.indexOf(10)).split(' ')[1]
       if (!/^[0-9a-f]{40,64}$/.test(target)) throw Error()
       if (type === 'commit') trees.add(target)
@@ -165,7 +167,7 @@ try {
     process.chdir(git(['rev-parse', '--show-toplevel']).toString().trimEnd())
     repository()
   } else if (args[0] === '--binary' && args.length > 1) {
-    args.slice(1).forEach((path, i) => inspect(readFileSync(path), 'binary ' + (i + 1), true))
+    args.slice(1).forEach((path, i) => inspect(readFileSync(path), 'binary ' + (i + 1), { binary: true }))
     console.log('Checked %d packaged files.', args.length - 1)
   } else throw Error()
 

@@ -100,6 +100,19 @@ test('Проверяются имена ссылок, тексты тегов и
   assert.equal(audit(1).match(/commit .*email/ig)?.length, 2)
 })
 
+test('Подпись Dependabot разрешена только в коммите и не скрывает чужой адрес', t => {
+  const { audit, git, write } = repo(t)
+  const trailer = 'Signed-off-by: dependabot[bot] <' + ['support', 'github.com'].join('@') + '>'
+  git('commit', '-qm', 'Dependency update\n\n' + trailer)
+  audit(0)
+
+  write('demo.md', trailer)
+  assert.match(audit(1), /worktree.*email/i)
+  write('demo.md', 'test@example.com')
+  git('commit', '-qm', 'Another update\n\n' + trailer + '\n' + email, '--allow-empty')
+  assert.match(audit(1), /commit.*email/i)
+})
+
 test('Секреты и приватные имена скрыты в отчёте, симлинки не разыменовываются', t => {
   const { cwd, git, write, audit } = repo(t)
   write('test.txt', [
