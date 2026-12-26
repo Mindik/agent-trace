@@ -100,6 +100,39 @@ test('Проверяются имена ссылок, тексты тегов и
   assert.equal(audit(1).match(/commit .*email/ig)?.length, 2)
 })
 
+test('Почта во всех слоях Git проверяется только локально перед публикацией', t => {
+  const { audit, git, env, write } = repo(t)
+  env.GIT_AUTHOR_EMAIL = email
+  env.GIT_COMMITTER_EMAIL = email
+  write('demo.md', email)
+  git('add', 'demo.md')
+  git('commit', '-qm', 'Contributor ' + email)
+  git('tag', '-a', 'v1', '-m', email)
+  git('branch', 'review/' + email)
+  write('demo.md', 'Staged ' + email)
+  git('add', 'demo.md')
+  write(email + '.txt', 'contact')
+
+  const local = audit(1)
+  for (const layer of ['commit', 'tag', 'ref', 'history', 'index', 'worktree']) {
+    assert.match(local, new RegExp(layer + '.*email'))
+  }
+  assert.doesNotMatch(audit(0, '--ci'), /email/i)
+  audit(2, '--ci', '--binary')
+})
+
+test('CI блокирует секреты рядом с почтой и данные профиля без раскрытия значений', t => {
+  const { audit, git, write } = repo(t)
+  git('commit', '-qm', email + ' ' + token)
+  write('profile.jsonl', email)
+  write('info.txt', [email, home, '-----BEGIN ' + 'PRIVATE KEY-----'].join('\n'))
+  const result = audit(1, '--ci')
+  for (const finding of ['commit .*token', 'private file', 'home path', 'private key']) {
+    assert.match(result, new RegExp(finding))
+  }
+  assert.doesNotMatch(result, /email/i)
+})
+
 test('Подпись Dependabot разрешена только в коммите и не скрывает чужой адрес', t => {
   const { audit, git, write } = repo(t)
   const trailer = 'Signed-off-by: dependabot[bot] <' + ['support', 'github.com'].join('@') + '>'

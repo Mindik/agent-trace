@@ -13,7 +13,7 @@ Reproduce the user's action with synthetic data. For a bug, add a failing exampl
 | Selection, graph and replay | `src/App.vue`, `src/SessionList.vue`, `src/TraceView.vue`, `src/graph/`, `src/Inspect.vue` | `tests/ui.mjs` on a fresh build |
 | History, statistics and workspaces | `src/metrics.ts`, `src/Browse.vue` | `npm test` |
 | Language and demo content | `src/i18n.ts`, `src/locales/`, `src/demo.ts` | `tests/i18n.mjs`, switch languages and reload |
-| Publication checks | `scripts/audit-public.mjs`, `.github/workflows/`, [release guide](docs/RELEASING.md) | `npm run test:audit`, `npm run audit:public` |
+| Publication checks | `scripts/audit-public.mjs`, `.github/workflows/`, [release guide](docs/RELEASING.md) | `npm run test:audit`, `npm run audit:ci` |
 
 ## Guardrails
 

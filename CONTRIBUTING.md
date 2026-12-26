@@ -11,7 +11,7 @@ Use a full Git clone. Install Node.js 24 with npm, stable Rust with Cargo, rustf
 Inspect the repository scripts before running them. These checks work before installing npm dependencies.
 
 ```sh
-npm run audit:public
+npm run audit:ci
 npm run doctor
 ```
 
@@ -37,7 +37,9 @@ The first command covers the audit tests, Rust core, type checking, production b
 
 ## Submit a change
 
+Use the Git email address you want visible on your contributions. GitHub [offers a noreply address](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address) if you prefer. CI checks for secrets and private files. It does not reject email addresses.
+
 - Include the reproduction, the fix, relevant regression tests and the platforms you checked. Note any limitations. Request independent review for large changes.
 - Update both languages for interface changes. Use synthetic data for screenshots and examples. Treat text from a session as untrusted input.
-- Check `git status --short --untracked-files=all` and review each new file. Stage only the intended changes. Run `git diff --cached --check` and `npm run audit:public`. Review `git diff --cached` and open each screenshot yourself. Automated scanning has limits.
+- Check `git status --short --untracked-files=all` and review each new file. Stage only the intended changes. Run `git diff --cached --check` and `npm run audit:ci`. Review `git diff --cached` and open each screenshot yourself. Automated scanning has limits.
 - Keep real session content, private paths, credentials and raw logs out of issues and pull requests. Follow the [security policy](SECURITY.md) for sensitive reports. See [data boundaries](docs/SECURITY.md) and [release instructions](docs/RELEASING.md) for details.

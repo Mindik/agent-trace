@@ -13,7 +13,7 @@ Start at the repository root. Read [the plan](../../../PLAN.md), [product behavi
 | --- | --- | --- |
 | Rust import and launcher | `npm run test:core` | Tests in [the core](../../../crates/trace/src/) and [integration suite](../../../crates/trace/tests/) |
 | Vue and Chromium | `npm test` | Fresh production assets, demo and simulated IPC in [browser tests](../../../tests/browser.mjs) |
-| Repository privacy | `npm run test:audit` and `npm run audit:public` | Synthetic scanner cases and a separate check of this checkout |
+| Repository privacy | `npm run test:audit` and `npm run audit:ci` | Synthetic scanner cases and a separate check of this checkout |
 | Combined checks | `npm run check` | Audit tests, core, types, production build and Chromium |
 | Tauri integration | `npm run build && npm run test:window` | Rust IPC and the platform WebView on a temporary profile |
 
@@ -35,6 +35,8 @@ npm run build && node --test --test-name-pattern='При расширении о
 - **Links.** Check a native child and an explicit CLI launch. Verify ambiguous launches stay unlinked, conflicting direct evidence cannot confirm a parent, and a probable match stays labeled as such. For launcher changes check redirected output, exit status and the receipt.
 - **Interface.** In the demo select a child, collapse its branch and follow the selected path. Try fitting and panning the graph, seeking during playback and returning to live view. A missing measurement shows a dash. Embedded HTML stays text. Verify both languages, including accessible names. Keep a local synthetic screenshot such as `test-results/activity-wide.png` for layout changes.
 - **Native window.** [The harness](../../../src-tauri/examples/check_window.rs) runs [DOM checks](../../../tests/native.js) in a real WebView. Linux needs a display or the Xvfb command in [CI](../../../.github/workflows/ci.yml). Report native navigation separately from Chromium layout checks. Verify visible packaged windows separately when relevant.
+
+For a public release or a change of visibility, the maintainer runs `npm run audit:public` locally and reviews address findings. Never use that stricter mode as a contributor gate.
 
 ## Finish
 

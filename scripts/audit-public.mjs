@@ -4,6 +4,9 @@ import { execFileSync } from 'node:child_process'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { extname, resolve } from 'node:path'
 
+// Choose the policy at the call site. A local publication review also checks addresses.
+const args = process.argv.slice(2)
+const ci = args.length === 1 && args[0] === '--ci'
 const privateName = /(^|\/)(?:\.env[^/]*|\.codex(?:-[^/]*)?|\.local|\.ssh|\.aws|\.npmrc|\.netrc|\.git-credentials|auth\.json|credentials\.json|id_(?:rsa|ed25519|ecdsa)|artifacts|test-results|playwright-report)(?:\/|$)/i
 const privateType = /\.(?:env|jsonl|ndjson|sqlite[^/]*|db(?:-\w+)?|log|har|dump|dmp|trace|pem|key|p12|pfx|p8|keystore|mobileprovision|zip|tgz|gz|tar|deb|dmg|appimage)$/i
 const imagePath = /^(?:docs\/design\/[\w.-]+\.png|src-tauri\/icons\/[\w.@-]+\.(?:png|icns))$/
@@ -31,9 +34,11 @@ function inspect(data, source, { binary = false, commit = false } = {}) {
   if (/"started_ms"\s*:\s*[1-9]\d*/.test(text) && receiptFields.every(field => field.test(text))) {
     findings.add(source + ' — launch receipt')
   }
+  if (binary || ci) return
+
   // Dependabot signs its commits with GitHub Support. Keep checking every other address.
   const mailText = commit ? text.replace(/^Signed-off-by: dependabot\[bot\] <support@github\.com>$/gm, '') : text
-  if (!binary && mailText.match(email)?.some(address => !publicAddress.test(address))) {
+  if (mailText.match(email)?.some(address => !publicAddress.test(address))) {
     findings.add(source + ' — email')
   }
 }
@@ -162,8 +167,7 @@ function repository() {
 }
 
 try {
-  const args = process.argv.slice(2)
-  if (!args.length) {
+  if (!args.length || ci) {
     process.chdir(git(['rev-parse', '--show-toplevel']).toString().trimEnd())
     repository()
   } else if (args[0] === '--binary' && args.length > 1) {

@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: npm run audit:public
+      - run: npm run audit:ci
       - name: Require a matching tag on main
         id: tag
         if: github.event_name == 'push'
@@ -73,7 +73,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - run: npm run audit:public
+      - run: npm run audit:ci
       - if: runner.os == 'Linux'
         run: bash scripts/ci/linux-deps.sh
       - run: npm ci --ignore-scripts --no-audit

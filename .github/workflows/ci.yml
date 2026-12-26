@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Audit the tree and Git history
-        run: npm run audit:public
+        run: npm run audit:ci
 
       - name: Prepare WebKitGTK and Chromium
         run: |

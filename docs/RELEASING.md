@@ -4,11 +4,13 @@
 
 ## Review a change
 
-[CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main`, and merge queue checks. Require the **Verify** check on `main`. Protect creation, updates and deletion of `v*` tags with a separate [tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository). Review workflow changes before merging them.
+[CI](../.github/workflows/ci.yml) runs on pull requests, pushes to `main`, and merge queue checks. Require the **Verify** check on `main`. Protect existing `v*` tags from updates and deletion with a separate [tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository). Review workflow changes before merging them.
 
-The job checks out the full history and runs `npm run audit:public` before installing dependencies. It checks version consistency, formatting and Clippy on both crates, runs the core and desktop tests, builds the Vue interface, tests it in Chromium, and exercises the native WebView under Xvfb. It uses synthetic profiles. Keep real logs, screenshots and signing credentials out of commits, CI and release notes.
+The job checks out the full history and runs `npm run audit:ci` before installing dependencies. It checks version consistency, formatting and Clippy on both crates, runs the core and desktop tests, builds the Vue interface, tests it in Chromium, and exercises the native WebView under Xvfb. It uses synthetic profiles. Keep real logs, screenshots and signing credentials out of commits, CI and release notes.
 
-Before changing repository visibility, follow [the publication checklist](PUBLICATION.md). Release packaging reads locked Cargo sources for the runner's target and writes `RUST_NOTICES.txt` into the app and launcher archive. These notices include upstream authors' public license credits. Review dependency and notice changes together. Build-time and development tools are outside the runtime list.
+Both workflows use `npm run audit:ci` to check for secrets, paths and private files. Email addresses do not block CI or packaging. The maintainer runs `npm run audit:public` locally before publication. Review any address findings as described in the [publication checklist](PUBLICATION.md).
+
+Release packaging reads locked Cargo sources for the runner's target and writes `RUST_NOTICES.txt` into the app and launcher archive. These notices include upstream authors' public license credits. Review dependency and notice changes together. Build-time and development tools are outside the runtime list.
 
 ## Build a preview
 
