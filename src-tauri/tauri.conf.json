@@ -1,6 +1,6 @@
 {
   "productName": "AgentTrace",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "identifier": "dev.mindik.agenttrace",
   "build": { "beforeBuildCommand": "npm run build", "frontendDist": "../dist" },
   "app": {
