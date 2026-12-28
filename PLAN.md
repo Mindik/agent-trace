@@ -10,7 +10,7 @@ The viewer starts with no sources. The native picker connects one Codex folder a
 
 ## Before distribution
 
-The first release is a preview (`v0.1.0`). Both READMEs link directly to the four desktop downloads and explain how to check a single file. Keep the optional launcher separate from the first-run path.
+The current preview is `v0.1.1`. Both READMEs link directly to the four desktop downloads and explain how to check a single file. Keep the optional launcher separate from the first-run path.
 
 - Work from a full clean clone. Run the [verification checklist](.agents/skills/verify/SKILL.md) with synthetic data.
 - Inspect all tracked assets and history, rerun the privacy audit and review dependency alerts. Use the [publication checklist](docs/PUBLICATION.md) before changing repository visibility.

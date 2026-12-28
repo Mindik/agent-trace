@@ -6,23 +6,23 @@ AgentTrace is a local desktop app for following work across Codex Desktop, built
 
 ![A sample task moving from Desktop to a CLI session and a reviewer](docs/design/graph-en.png)
 
-## Download [v0.1.0](https://github.com/Mindik/agent-trace/releases/tag/v0.1.0) · Pre-release
+## Download [v0.1.1](https://github.com/Mindik/agent-trace/releases/tag/v0.1.1) · Pre-release
 
 Choose **one** desktop app. The separate `agent-trace-run` launcher is optional. No terminal setup or API key is needed to view sessions.
 
 | System | Processor | Download |
 | --- | --- | --- |
-| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-macos-arm64.zip) |
-| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-macos-x64.zip) |
-| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-linux-amd64.deb) |
-| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/AgentTrace-linux-arm64.deb) |
+| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-arm64.zip) |
+| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-x64.zip) |
+| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-amd64.deb) |
+| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-arm64.deb) |
 
 On a Mac, check **Apple menu → About This Mac**. An Apple M-series chip means Apple silicon. On Ubuntu, `dpkg --print-architecture` prints `amd64` or `arm64`.
 
 <details>
 <summary>Verify a single download with SHA-256</summary>
 
-Save [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.1.0/SHA256SUMS) next to the file. Open a terminal in that folder and run the command for your system. Replace the example filename with the exact name from the table.
+Save [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/SHA256SUMS) next to the file. Open a terminal in that folder and run the command for your system. Replace the example filename with the exact name from the table.
 
 **macOS**
 
