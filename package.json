@@ -30,7 +30,7 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@quasar/vite-plugin": "^1.10.0",
+    "@quasar/vite-plugin": "^2.0.2",
     "@tauri-apps/cli": "^2.8.0",
     "@vitejs/plugin-vue": "^6.0.0",
     "playwright-core": "^1.55.0",
