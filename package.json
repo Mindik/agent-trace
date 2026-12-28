@@ -9,7 +9,7 @@
   "engines": { "node": ">=22.12.0" },
   "type": "module",
   "scripts": {
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "tsc --noEmit --runExternalCode && vite build",
     "tauri": "tauri",
     "package": "tauri build --bundles app",
     "build:launcher": "cargo build --locked --release --manifest-path crates/trace/Cargo.toml --bin agent-trace-run",
@@ -19,9 +19,10 @@
     "test:audit": "node --test tests/audit-public.mjs tests/rust-notices.mjs",
     "test": "npm run build && npm run test:ui",
     "test:ui": "node --test tests/ui.mjs tests/metrics.mjs tests/i18n.mjs",
+    "test:types": "node --test tests/vue-types.mjs",
     "test:core": "cargo test --locked --manifest-path crates/trace/Cargo.toml",
     "test:window": "cargo run --locked --manifest-path src-tauri/Cargo.toml --release --example check_window",
-    "check": "npm run test:audit && npm run test:core && npm test"
+    "check": "npm run test:audit && npm run test:core && npm run test:types && npm test"
   },
   "dependencies": {
     "@primer/octicons": "^19.44.0",
@@ -33,9 +34,9 @@
     "@quasar/vite-plugin": "^2.0.2",
     "@tauri-apps/cli": "^2.8.0",
     "@vitejs/plugin-vue": "^6.0.0",
+    "@vue/content-mapper": "4.0.0-alpha.20",
     "playwright-core": "^1.55.0",
-    "typescript": "~5.9.2",
-    "vite": "^8.4.5",
-    "vue-tsc": "^3.0.0"
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
   }
 }

@@ -17,6 +17,10 @@ The first release is a preview (`v0.1.0`). Both READMEs link directly to the fou
 - Build a manual [release preview](docs/RELEASING.md). Check its eight files and checksums, packaged notices and native behavior. Keep the ad hoc macOS signature limitation visible to users.
 - Request separate approval for changing visibility, creating a tag and publishing a release.
 
+## Build checks
+
+The Vue build uses TypeScript 7.1 and the pinned alpha of `@vue/content-mapper`. Keep the positive and negative template examples in `npm run test:types` passing when updating either package. Recheck the mapper pin when a stable version ships.
+
 ## Later
 
 Prioritize reliability against new Codex schema versions, large session trees and missing evidence. The [long list](docs/LONG_LIST.md) records uncommitted ideas. Additional providers and semantic analysis are outside the current scope.
