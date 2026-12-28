@@ -546,17 +546,18 @@ mod tests {
                 ('s','missing',3,2,0,NULL),
                 ('s','id',4,3,0,NULL),
                 ('s','no-offset',5,4,NULL,NULL),
-                ('s','id-extra',6,5,-1,NULL)",
+                ('s','id-extra',6,5,-1,NULL),
+                ('s','id-extra',7,6,0,-1)",
         )
         .unwrap();
 
         let turns = settings(&db, "s", home.path(), &path);
-        assert_eq!(turns.len(), 5);
+        assert_eq!(turns.len(), 6);
         assert_eq!(turns[2].model.as_deref(), Some("selected"));
         assert_eq!(turns.iter().filter(|t| t.model.is_some()).count(), 1);
         let other = tempdir().unwrap();
         let unknown = settings(&db, "s", other.path(), &path);
-        assert_eq!(unknown.len(), 5);
+        assert_eq!(unknown.len(), 6);
         assert!(unknown.iter().all(|t| t.model.is_none()));
     }
 
