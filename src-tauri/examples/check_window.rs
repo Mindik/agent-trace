@@ -1,12 +1,12 @@
 //! Exercise the real event loop, platform WebView and IPC on synthetic profiles.
 //! This executable and its DOM checks are not part of the app bundle.
-use agent_trace_core::monitor::Monitor;
+use agent_trace::Desktop;
 use rusqlite::Connection;
 use std::{sync::mpsc, thread, time::Duration};
 use tauri::{Manager, WebviewWindow};
 use tempfile::{tempdir, TempDir};
 
-fn profiles() -> (TempDir, Monitor) {
+fn profiles() -> (TempDir, Desktop) {
     let dir = tempdir().unwrap();
     let state = Connection::open(dir.path().join("state_5.sqlite")).unwrap();
     state.execute_batch(
@@ -17,6 +17,8 @@ fn profiles() -> (TempDir, Monitor) {
         ('three','Other helper','subagent','/synthetic',3000,4000,'model-a','low'),
         ('alpha','Alpha','vscode','/synthetic',1000,4000,'model-a','low'),
         ('old','Older task','vscode','/synthetic',1000,2000,'model-a','low');
+        UPDATE threads SET created_at_ms = unixepoch('now')*1000 - 60000 + created_at_ms,
+                           updated_at_ms = unixepoch('now')*1000 - 60000 + updated_at_ms;
         CREATE TABLE thread_spawn_edges(parent_thread_id TEXT, child_thread_id TEXT);
         INSERT INTO thread_spawn_edges VALUES ('one','two'),('one','three');"
     ).unwrap();
@@ -32,8 +34,11 @@ fn profiles() -> (TempDir, Monitor) {
         ('two','inProgress',1,unixepoch('now'),NULL,NULL),
         ('alpha','inProgress',1,unixepoch('now')-10,NULL,NULL);"#
     ).unwrap();
-    let monitor = Monitor::new(vec![dir.path().to_path_buf()]);
-    (dir, monitor)
+    let profile = dir.path().to_path_buf();
+    let desktop = Desktop::isolated(dir.path().join("settings"), move |_| {
+        Ok(Some(profile.clone()))
+    });
+    (dir, desktop)
 }
 
 fn check(window: WebviewWindow) {
@@ -70,12 +75,12 @@ fn check(window: WebviewWindow) {
 }
 
 fn main() {
-    let (dir, monitor) = profiles();
+    let (dir, desktop) = profiles();
     let mut context = tauri::generate_context!();
     // Do not steal focus or flash another window while the real app is open.
     context.config_mut().app.windows[0].visible = false;
     context.config_mut().app.windows[0].focus = false;
-    let app = agent_trace::app(monitor)
+    let app = agent_trace::app()
         .append_invoke_initialization_script(
             r#";window.addEventListener('error', event => {
               window.checkError = event.message || event.target?.tagName || 'resource error'
@@ -84,7 +89,9 @@ fn main() {
               window.checkError = event.reason?.message || 'promise rejected'
             });"#,
         )
-        .setup(|app| {
+        .setup(move |app| {
+            // Replace the default setup. Only the system chooser is substituted.
+            app.manage(desktop);
             let window = app.get_webview_window("main").unwrap();
             thread::spawn(move || check(window));
             Ok(())

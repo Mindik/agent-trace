@@ -94,7 +94,264 @@ scenario('Открытие примера, история запусков, пе
   })
   await check('Перезагрузить приложение', () => page.reload(), 'тема сохранена, пример закрыт', async () => {
     assert.ok(await page.locator('body.dark').count())
-    assert.equal(await heading.innerText(), 'Нет доступных сессий')
+    assert.equal(await heading.innerText(), 'Подключите папку Codex')
+    assert.deepEqual(app.errors, [])
+  })
+})
+
+scenario('Первый запуск без источников, отмена выбора и ошибки папки Codex', async context => {
+  const app = await openApp(context, fakeProfile, { picks: [null, '/example/draft', 'missing', 'unavailable', '/example/new'] })
+  const { page } = app
+  const choose = page.getByRole('button', { name: 'Выбрать папку', exact: true })
+  const name = page.getByRole('textbox', { name: 'Имя', exact: true })
+  const alert = page.getByRole('alert')
+
+  await check('Открыть приложение без источников', () => page.setViewportSize({ width: 940, height: 610 }),
+    'предлагается выбрать папку или открыть пример', async () => {
+      assert.equal(await page.locator('h1').innerText(), 'Подключите папку Codex')
+      assert.ok(await choose.isVisible())
+      assert.ok(await page.getByRole('button', { name: 'Открыть пример' }).isVisible())
+      assert.deepEqual(await page.evaluate(() => window.profileCalls), [])
+      await page.screenshot({ path: 'test-results/profile-empty.png' })
+    })
+  await check('Отменить системный выбор папки', () => app.button('Выбрать папку'),
+    'источник не добавлен, ошибки нет', async () => {
+      assert.ok(await choose.isVisible())
+      assert.equal(await alert.count(), 0)
+      assert.deepEqual(await page.evaluate(() => window.profileCalls), [{ command: 'pick_profile', args: {} }])
+    })
+  await check('Выбрать папку с историей', () => app.button('Выбрать папку'),
+    'перед подключением можно изменить оформление', async () => {
+      assert.ok(await name.isVisible())
+      assert.match(await page.locator('main').innerText(), /\/example\/draft/)
+      assert.equal(await page.locator('.event').count(), 0)
+    })
+  await check('Отменить создание источника', () => app.button('Отмена'),
+    'выбор папки сброшен и список пуст', async () => {
+      assert.equal(await name.count(), 0)
+      assert.doesNotMatch(await page.locator('main').innerText(), /\/example\/draft/)
+      assert.equal(await page.evaluate(() => window.profileCalls.at(-1).command), 'discard_profile')
+    })
+  await check('Открыть настройки', () => app.section('Настройки'), 'можно подключить первую папку', async () => {
+    assert.ok(await page.getByRole('button', { name: 'Добавить источник' }).isVisible())
+    assert.doesNotMatch(await page.locator('main').innerText(), /Desktop|codex2|AGENT_TRACE_[A-Z_]+/)
+  })
+  const messages = new Set()
+  for (const reason of ['без истории Codex', 'с недоступной базой']) {
+    await check('Выбрать папку ' + reason, () => app.button('Добавить источник'),
+      'понятна причина, профиль не добавлен', async () => {
+        const message = await alert.innerText()
+        assert.match(message, /[а-яё]/i)
+        assert.ok(!messages.has(message))
+        messages.add(message)
+        assert.equal(await name.count(), 0)
+        assert.equal(await page.getByRole('button', { name: 'Отключить' }).count(), 0)
+      })
+  }
+  await check('Повторить выбор с доступной папкой', () => app.button('Добавить источник'),
+    'ошибка исчезла и форма помещается в узкое окно', async () => {
+      assert.ok(await name.isVisible())
+      assert.equal(await alert.count(), 0)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await page.screenshot({ path: 'test-results/profile-edit.png', fullPage: true })
+    })
+  await check('Перевести форму на английский', () => app.language('Язык', 'en'),
+    'переведены текст и доступные названия', async () => {
+      const labels = await page.locator('[aria-label], [title]').evaluateAll(nodes =>
+        nodes.map(n => [n.title, n.getAttribute('aria-label')].join(' ')).join(' '))
+      assert.doesNotMatch(labels, /[а-яё]/i)
+      const settings = await page.locator('main').innerText()
+      assert.doesNotMatch(settings.replace(/^Русский$/m, ''), /[а-яё]/i)
+      assert.ok(await page.getByRole('button', { name: 'Connect', exact: true }).isVisible())
+      assert.equal(await page.evaluate(() => window.profileCalls.some(c => c.command === 'update_profile')), false)
+      assert.deepEqual(app.errors, [])
+    })
+})
+
+scenario('Подключение источника Codex, оформление, переименование и удаление', async context => {
+  const app = await openApp(context, fakeProfile, { picks: ['/example/team', 'duplicate'] })
+  const { page } = app
+  const name = page.getByRole('textbox', { name: 'Имя', exact: true })
+  const pressed = label => page.getByRole('button', { name: label, exact: true }).getAttribute('aria-pressed')
+  const root = page.locator('.node[aria-pressed=true]')
+  let key
+
+  await check('Выбрать первую папку', () => app.button('Выбрать папку'), 'виден выбранный путь', async () => {
+    assert.match(await page.locator('main').innerText(), /\/example\/team/)
+  })
+  await check('Назвать источник', () => app.nameProfile('Рабочий'), 'имя видно в предпросмотре', async () => {
+    assert.ok(await page.getByText('Рабочий', { exact: true }).isVisible())
+  })
+  for (const label of ['Терминал', 'Фиолетовый']) {
+    await check('Выбрать «' + label + '»', () => app.button(label), 'вариант отмечен', async () => {
+      assert.equal(await pressed(label), 'true')
+    })
+  }
+  await check('Подключить папку', () => app.button('Подключить'),
+    'в активности видна сессия, переданы оформление и идентификатор выбора без пути', async () => {
+      key = await root.getAttribute('data-key')
+      assert.ok(key)
+      assert.equal(await page.locator('h1').innerText(), 'Проверка обновления')
+      const calls = await page.evaluate(() => window.profileCalls)
+      for (const selector of ['.session.chosen .source-icon', '.node.sel .source-icon']) {
+        const color = await page.locator(selector).evaluate(node => getComputedStyle(node).color)
+        assert.equal(color, 'rgb(130, 80, 223)')
+      }
+      assert.match(await root.getAttribute('title'), /Codex Desktop/)
+      assert.match(await page.locator('.detail .origin').innerText(), /Codex Desktop/)
+      assert.deepEqual(calls.at(-1), {
+        command: 'update_profile',
+        args: { change: { kind: 'add', ticket: 'ticket-1', name: 'Рабочий', icon: 'terminal', color: 'purple' } },
+      })
+      assert.doesNotMatch(await page.evaluate(() => JSON.stringify(localStorage)), /\/example\/team|ticket-1/)
+    })
+  await check('Перезагрузить окно', () => page.reload(), 'вернулась та же сессия', async () => {
+    assert.equal(await root.getAttribute('data-key'), key)
+  })
+  await check('Перейти в настройки', () => app.section('Настройки'), 'источник доступен по имени', async () => {
+    assert.ok(await page.getByText('Рабочий', { exact: true }).isVisible())
+  })
+  await check('Выбрать уже подключённую папку', () => app.button('Добавить источник'),
+    'видно предупреждение, копия источника не появилась', async () => {
+      assert.match(await page.getByRole('alert').innerText(), /уже/i)
+      assert.equal(await page.getByRole('button', { name: 'Изменить', exact: true }).count(), 1)
+      assert.equal(await name.count(), 0)
+    })
+  await check('Открыть редактор', () => app.button('Изменить'),
+    'восстановлены имя, значок и цвет', async () => {
+      assert.equal(await name.inputValue(), 'Рабочий')
+      assert.equal(await pressed('Терминал'), 'true')
+      assert.equal(await pressed('Фиолетовый'), 'true')
+    })
+  await check('Переименовать источник', () => app.nameProfile('Команда'), 'имя изменено в форме', async () => {
+    assert.equal(await name.inputValue(), 'Команда')
+  })
+  await check('Сохранить имя', () => app.button('Сохранить'), 'список обновился', async () => {
+    assert.ok(await page.getByText('Команда', { exact: true }).isVisible())
+    assert.equal(await page.getByText('Рабочий', { exact: true }).count(), 0)
+  })
+  await check('Открыть историю', () => app.section('История'), 'новое имя относится к прежней сессии', async () => {
+    assert.match(await page.locator('tr[data-go="' + key + '"]').innerText(), /Команда/)
+  })
+  await check('Вернуться в настройки', () => app.section('Настройки'), 'виден источник', async () => {
+    assert.ok(await page.getByText('Команда', { exact: true }).isVisible())
+  })
+  await check('Открыть редактор повторно', () => app.button('Изменить'), 'можно удалить источник', async () => {
+    assert.ok(await page.getByRole('button', { name: 'Удалить источник' }).isVisible())
+  })
+  await check('Начать удаление', () => app.button('Удалить источник'), 'до подтверждения запись сохранена', async () => {
+    assert.ok(await page.getByRole('button', { name: 'Удалить', exact: true }).isVisible())
+    assert.equal(await page.evaluate(() => window.profileCalls.some(c => c.args.change?.kind === 'remove')), false)
+  })
+  await check('Подтвердить удаление', () => app.button('Удалить'), 'источник и его путь исчезли', async () => {
+    assert.doesNotMatch(await page.locator('main').innerText(), /Команда|\/example\/team/)
+  })
+  await check('Перезапустить приложение', () => page.reload(), 'снова доступен первый запуск', async () => {
+    await page.getByRole('button', { name: 'Выбрать папку', exact: true }).waitFor()
+    assert.equal(await page.locator('.node').count(), 0)
+    assert.deepEqual(app.errors, [])
+  })
+})
+
+scenario('Два источника с одинаковым ID сессии, смена папки и тёмная тема', async context => {
+  const app = await openApp(context, fakeProfile, { picks: ['/example/.codex', '/example/unused', '/example/.codex-work'] })
+  const { page } = app
+  await app.button('Выбрать папку')
+  await app.nameProfile('Личный')
+  await app.button('Подключить')
+  const first = await page.locator('.node.sel').getAttribute('data-key')
+  await app.section('Настройки')
+  await app.button('Добавить источник')
+  await app.button('Выбрать другую')
+  await app.nameProfile('личный')
+  await app.button('Подключить')
+  assert.match(await page.getByRole('alert').innerText(), /имя уже занято/)
+  await app.nameProfile('Рабочий')
+  await app.button('Терминал')
+  await app.button('Фиолетовый')
+  await page.setViewportSize({ width: 1060, height: 800 })
+  await page.screenshot({ path: 'test-results/profile-second.png', fullPage: true })
+  await app.button('Подключить')
+  assert.equal(await page.locator('[data-source]').count(), 2)
+  assert.match(await page.locator('main').innerText(), /\.codex-work/)
+  assert.doesNotMatch(await page.locator('main').innerText(), /unused/)
+  await app.button('Сменить тему')
+  await page.screenshot({ path: 'test-results/profile-connected-dark.png', fullPage: true })
+  await app.section('Активность')
+  const rows = page.locator('.session')
+  assert.equal(await rows.count(), 2)
+  assert.equal(await page.locator('.node.sel').getAttribute('data-key'), first)
+  const other = rows.filter({ has: page.locator('[data-color=purple]') })
+  await other.locator('.tree').click()
+  assert.notEqual(await page.locator('.node.sel').getAttribute('data-key'), first)
+  assert.equal(await page.locator('.node.sel .source-icon').getAttribute('title'), 'Рабочий')
+  await app.section('Статистика')
+  const entry = page.locator('.profiles small').filter({ hasText: 'Рабочий' })
+  assert.equal(await entry.evaluate(node => getComputedStyle(node).color), 'rgb(188, 140, 255)')
+  assert.deepEqual(app.errors, [])
+})
+
+scenario('Поздний ответ выбора папки не восстанавливает отменённую форму', async context => {
+  const app = await openApp(context, fakeProfile, { picks: ['/example/late'], delayPicker: true })
+  const { page } = app
+  await app.section('Настройки')
+  await app.button('Добавить источник')
+  await page.waitForFunction(() => !!window.completePicker)
+  await app.section('Активность')
+  await page.evaluate(() => window.completePicker())
+  await page.waitForFunction(() => window.profileCalls.at(-1)?.command === 'discard_profile')
+  await app.section('Настройки')
+  assert.equal(await page.locator('.profile-form').count(), 0)
+  assert.doesNotMatch(await page.locator('main').innerText(), /\/example\/late/)
+  assert.deepEqual(app.errors, [])
+})
+
+scenario('Детали сессии запрашиваются только в разделе активности', async context => {
+  const app = await openApp(context, fakeProfile)
+  const { page } = app
+  const count = () => page.evaluate(() => window.detailCalls)
+  await page.locator('.event p').first().waitFor()
+  assert.equal(await count(), 1)
+
+  for (const section of ['История', 'Статистика', 'Рабочие копии', 'Настройки']) {
+    await check('Обновить раздел «' + section + '»', async () => {
+      await app.section(section)
+      await app.button('Обновить')
+    }, 'приложение не запрашивает сообщения и команды', async () => {
+      assert.equal(await count(), 1)
+    })
+  }
+  await check('Переподключить источник в настройках', async () => {
+    await app.button('Отключить')
+    await app.button('Подключить')
+  }, 'автовыбор сессии не загружает историю', async () => {
+    assert.equal(await count(), 1)
+  })
+  await check('Вернуться в активность', () => app.section('Активность'),
+    'загружена актуальная лента одним запросом', async () => {
+      await page.getByText('Новое событие', { exact: true }).waitFor()
+      assert.equal(await count(), 2)
+      assert.deepEqual(app.errors, [])
+    })
+})
+
+scenario('Перемотка к предыдущей странице сохраняется после возврата из настроек', async context => {
+  const app = await openApp(context, fakeProfile, 'paged')
+  const { page } = app
+  const messages = page.locator('.event p')
+  await check('Загрузить предыдущую страницу и вернуться к началу', async () => {
+    await app.button('Загрузить предыдущие события')
+    await app.seek(5)
+  }, 'видно только раннее событие', async () => {
+    assert.deepEqual(await messages.allTextContents(), ['Первое событие'])
+  })
+  await check('Открыть настройки и вернуться', async () => {
+    await app.section('Настройки')
+    await app.section('Активность')
+    await page.waitForFunction(() => window.detailCalls >= 3)
+  }, 'предыдущая страница и позиция сохранены', async () => {
+    assert.deepEqual(await messages.allTextContents(), ['Первое событие'])
+    assert.equal(await page.locator('.older').count(), 0)
     assert.deepEqual(app.errors, [])
   })
 })
@@ -123,6 +380,17 @@ scenario('Искусственный профиль, безопасный тек
   await check('Перезагрузить окно', () => page.reload(), 'нет сессий и ошибок чтения', async () => {
     await page.getByText('Нет доступных сессий', { exact: true }).waitFor()
     assert.equal(await messages.count(), 0)
+    assert.equal(await page.getByRole('alert').count(), 0)
+  })
+  await check('Открыть сохранённые источники', () => app.section('Настройки'), 'отключение сохранено', async () => {
+    assert.ok(await page.getByText('Отключён', { exact: true }).isVisible())
+  })
+  await check('Подключить источник повторно', () => app.button('Подключить'), 'папка не запрошена снова', async () => {
+    assert.ok(await page.getByText('Подключён', { exact: true }).isVisible())
+    assert.equal(await page.evaluate(() => window.profileCalls.some(c => c.command === 'pick_profile')), false)
+  })
+  await check('Открыть активность', () => app.section('Активность'), 'видна исходная сессия', async () => {
+    assert.equal(await page.locator('h1').innerText(), 'Проверка обновления')
     assert.deepEqual(app.errors, [])
   })
 })

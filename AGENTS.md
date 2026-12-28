@@ -8,6 +8,7 @@ Reproduce the user's action with synthetic data. For a bug, add a failing exampl
 
 | Change | Start here | Check |
 | --- | --- | --- |
+| Local profile selection and persistence | `src-tauri/src/picker.rs`, `profiles.rs`, `src/useProfileEditor.ts`, `src/ProfileSettings.vue` | Desktop Rust tests, `tests/ui.mjs`, native window |
 | Session import and CLI parentage | `crates/trace/src/` → `history.rs`, `links.rs`, `receipts.rs`, `monitor.rs` | `npm run test:core` |
 | Turn settings, context and live refresh | `rollout.rs` → `src-tauri/src/lib.rs` → `src/model.ts`, `src/useMonitor.ts` | Core tests, `tests/metrics.mjs`, native window |
 | Selection, graph and replay | `src/App.vue`, `src/SessionList.vue`, `src/TraceView.vue`, `src/graph/`, `src/Inspect.vue` | `tests/ui.mjs` on a fresh build |

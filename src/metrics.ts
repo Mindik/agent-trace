@@ -102,8 +102,7 @@ export function statistics(runs: Run[], today: number, days: number) {
 
   for (const run of runs) buckets.get(midnight(run.created))?.push(run)
   const sessions = [...buckets.values()].flat()
-  const profiles = [...new Set(sessions.map(run => run.profile))].sort((a, b) =>
-    Number(b === 'Desktop') - Number(a === 'Desktop') || a.localeCompare(b))
+  const profiles = [...new Set(sessions.map(run => run.profile))].sort((a, b) => a.localeCompare(b))
 
   const chart = [...buckets].map(([day, group]) => ({
     day,

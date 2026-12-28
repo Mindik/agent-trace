@@ -2,6 +2,7 @@
 import { ui, formats } from './i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import SourceIcon from './SourceIcon.vue'
 import StateDot from './StateDot.vue'
 import type { Task } from './metrics'
 import { fmtTime, label, status, type Run } from './model'
@@ -137,8 +138,8 @@ function outline(root: Run) {
             <Icon :name="expanded ? 'chevron-down' : 'chevron-right'" />
           </button>
           <button class="tree" :aria-current="selected === run.key ? 'true' : undefined"
-            :title="run.title + ' · ' + (depth && run.agent_path || run.cwd)" @click="emit('select', run.key)">
-            <Icon v-if="!branch" :name="!depth ? 'dot' : run.source === 'agent' ? 'git-branch' : 'terminal'" />
+            :title="run.profile + ' · ' + run.title + ' · ' + (depth && run.agent_path || run.cwd)" @click="emit('select', run.key)">
+            <SourceIcon :run="run" />
             <span class="short">{{ name }}</span>
             <span class="end">
               <StateDot v-if="depth" :state="status(run, now, root === task.root ? cursor : null)" />
@@ -164,7 +165,7 @@ h3 { display: flex; align-items: center; gap: 7px; padding: 0 8px 7px; font-size
 .session { display: flex; align-items: center; border-radius: 6px; margin-left: calc(var(--depth) * 15px) }
 .session:hover { background: var(--sub) }
 .chosen, .chosen:hover { background: var(--soft); color: var(--blue); font-weight: 560 }
-.chosen .v { color: var(--blue) }
+.chosen .disclosure .v { color: var(--blue) }
 .fork { position: relative }
 .fork::before {
   content: ''; position: absolute; left: -1px; top: 0; width: 7px; height: 16px;

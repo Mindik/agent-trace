@@ -7,7 +7,7 @@ import { extname, resolve } from 'node:path'
 // Choose the policy at the call site. A local publication review also checks addresses.
 const args = process.argv.slice(2)
 const ci = args.length === 1 && args[0] === '--ci'
-const privateName = /(^|\/)(?:\.env[^/]*|\.codex(?:-[^/]*)?|\.local|\.ssh|\.aws|\.npmrc|\.netrc|\.git-credentials|auth\.json|credentials\.json|id_(?:rsa|ed25519|ecdsa)|artifacts|test-results|playwright-report)(?:\/|$)/i
+const privateName = /(^|\/)(?:\.env[^/]*|\.codex(?:-[^/]*)?|\.local|\.ssh|\.aws|\.npmrc|\.netrc|\.git-credentials|auth\.json|credentials\.json|profiles\.(?:json|lock)|id_(?:rsa|ed25519|ecdsa)|artifacts|test-results|playwright-report)(?:\/|$)/i
 const privateType = /\.(?:env|jsonl|ndjson|sqlite[^/]*|db(?:-\w+)?|log|har|dump|dmp|trace|pem|key|p12|pfx|p8|keystore|mobileprovision|zip|tgz|gz|tar|deb|dmg|appimage)$/i
 const imagePath = /^(?:docs\/design\/[\w.-]+\.png|src-tauri\/icons\/[\w.@-]+\.(?:png|icns))$/
 // receipts.rs writes these pairs to a user-selected directory, sometimes inside the checkout.

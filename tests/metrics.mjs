@@ -5,7 +5,7 @@ import { openApp } from './browser.mjs'
 // A rollout can change without altering any of the session fields in SQLite.
 function journalProfile(mode) {
   const root = {
-    key: 'Desktop:root', profile: 'Desktop', source: 'desktop', cwd: '/example', mode: 'read-only',
+    key: 'Desktop:root', profile_id: 'Desktop', profile: 'Desktop', source: 'desktop', cwd: '/example', mode: 'read-only',
     title: 'Проверка журнала', parent: null, archived: false, tokens: 200, turn: null,
     created: Date.now() - 15000, updated: Date.now(), model: null, effort: null,
   }
@@ -28,7 +28,9 @@ function journalProfile(mode) {
         if (revision && !args.force && !window.changed) return null
         window.changed = false
         if (mode === 'updated' && revision) child.updated++
-        return { revision: ++revision, runs: [{ ...root }, { ...child }], sources: [] }
+        return { revision: ++revision, runs: [{ ...root }, { ...child }], sources: [
+          { id: root.profile_id, name: root.profile, icon: 'device-desktop', color: 'blue', directory: '/example', state: 'ready' },
+        ] }
       }
       if (command === 'metrics') {
         window.metricReads++

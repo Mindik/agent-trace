@@ -2,8 +2,9 @@
 import { ui, formats } from './i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Icon from './Icon.vue'
+import SourceIcon from './SourceIcon.vue'
 import StateDot from './StateDot.vue'
-import { endTime, fmtDuration, fmtTime, label, num, status, statusText, type NodeMetrics, type Run } from './model'
+import { endTime, fmtDuration, fmtTime, label, num, sourceLabel, status, statusText, type NodeMetrics, type Run } from './model'
 import { settingAt } from './timeline'
 import { cardHeight, cardWidth, layout, rowHeight } from './graph/layout'
 import { grouped, type Group } from './graph/groups'
@@ -248,7 +249,7 @@ const clock = computed(() => new Date(start.value).toDateString() === new Date(e
 const time = (at: number) => fmtTime(at, clock.value)
 function describe(run: Run) {
   const link = run.evidence === 'probable' ? ' · ' + ui.value.probable : ''
-  const heading = `${label(run)} · ${run.title} · ${statusText.value[state(run)]}${link}`
+  const heading = [label(run), sourceLabel(run), run.title, statusText.value[state(run)] + link].filter(Boolean).join(' · ')
   if (state(run) === 'future') return heading
   return `${heading}\n${time(run.created)} — ${time(endTime(run, props.now))}`
 }
@@ -466,7 +467,7 @@ onBeforeUnmount(pause)
               :class="{ sel: run.key === selected, wait: state(run) === 'future' }"
               :aria-pressed="run.key === selected" :title="stats?.title ?? describe(run)" @click="emit('select', run.key)">
               <span class="row">
-                <Icon :name="run.source === 'agent' ? 'git-branch' : run.source === 'desktop' ? 'device-desktop' : 'terminal'" />
+                <SourceIcon :run="run" />
                 <b>{{ label(run) }}</b>
                 <span v-if="stats && stats.used !== null" class="usage" :aria-label="ui.context + ' ' + stats.used + '%'">
                   <i :style="{ '--used': Math.min(100, stats.used) + '%' }" />{{ stats.used }}%

@@ -1,31 +1,23 @@
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch, type Ref } from 'vue'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import type { Detail, NodeMetrics, Run, Snapshot } from './model'
+import type { Detail, NodeMetrics, ProfileChange, Run, Snapshot } from './model'
 import { historyRows } from './metrics'
 import { demo } from './demo'
 import { language } from './i18n'
 
-function storedDisabled(): string[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem('disabled') ?? '[]')
-    if (Array.isArray(saved)) return saved.filter(v => typeof v === 'string')
-  } catch { /* Invalid preferences have no effect on a profile. */ }
-  return []
-}
-
-export function useMonitor(graphActive: Ref<boolean>) {
+export function useMonitor(activityActive: Ref<boolean>, graphActive: Ref<boolean>) {
   const snapshot = shallowRef<Snapshot>({ revision: 0, sources: [], runs: [] })
   const exampleStarted = ref<number | null>(null)
   const example = computed(() => exampleStarted.value == null ? null : demo(exampleStarted.value, language.value))
-  const disabled = ref(storedDisabled())
   const refreshing = ref(false)
-  const error = ref(false)
+  const error = ref('')
   const selected = ref('')
   const detail = shallowRef<Detail>()
   const loading = ref(false)
   const detailError = ref(false)
   const now = ref(Date.now())
   const showingDemo = computed(() => !!example.value)
+  const sources = computed(() => example.value?.snapshot.sources ?? snapshot.value.sources)
   const runs = computed(() => example.value?.snapshot.runs ?? snapshot.value.runs)
   const tasks = computed(() => historyRows(runs.value).sort((a, b) =>
     b.updated - a.updated || a.root.key.localeCompare(b.root.key)))
@@ -114,9 +106,9 @@ export function useMonitor(graphActive: Ref<boolean>) {
     const id = ++detailRequest
     const key = selected.value
     detailError.value = false
-    if (!key || example.value) {
+    if (!activityActive.value || !key || example.value) {
       loading.value = false
-      detail.value = example.value?.details[key]
+      if (activityActive.value) detail.value = example.value?.details[key]
       return
     }
 
@@ -163,40 +155,48 @@ export function useMonitor(graphActive: Ref<boolean>) {
     }
   }
 
-  watch(selected, () => {
-    detail.value = undefined
+  // Invalidate late responses on navigation, but keep loaded pages for the same session.
+  watch([selected, activityActive], ([key], [previousKey]) => {
+    if (key !== previousKey) detail.value = undefined
     void loadDetail()
   }, { flush: 'sync' })
+
+  async function applySnapshot(fresh: Snapshot, force: boolean) {
+    // A manual refresh also re-reads visible journals with unchanged SQLite fields.
+    if (force) measured.clear()
+    snapshot.value = fresh
+    error.value = ''
+    if (example.value) return
+    if (!current.value) selected.value = preferred()
+    else if (loading.value) pendingDetail = true
+    else if (activityActive.value) await loadDetail()
+  }
 
   async function refresh(force = false) {
     if (!isTauri() || refreshing.value || example.value) return
     refreshing.value = true
     try {
       const fresh = await invoke<Snapshot | null>('snapshot', {
-        disabled: disabled.value.slice(), previous: snapshot.value.revision, force,
+        previous: snapshot.value.revision, force,
       })
-      error.value = false
-      if (!fresh) return
-      // A manual refresh also re-reads visible journals with unchanged SQLite fields.
-      if (force) measured.clear()
-      snapshot.value = fresh
-      if (example.value) return
-      if (!current.value) selected.value = preferred()
-      else if (loading.value) pendingDetail = true
-      else await loadDetail()
-    } catch {
-      error.value = true
+      error.value = ''
+      if (fresh) await applySnapshot(fresh, force)
+    } catch (reason) {
+      error.value = reason === 'settings' ? 'settings' : 'refresh'
     } finally {
       refreshing.value = false
     }
   }
 
-  async function toggle(path: string) {
-    if (refreshing.value || example.value) return
-    disabled.value = disabled.value.includes(path)
-      ? disabled.value.filter(n => n !== path) : [...disabled.value, path]
-    localStorage.setItem('disabled', JSON.stringify(disabled.value))
-    await refresh()
+  async function updateProfile(change: ProfileChange) {
+    if (refreshing.value || example.value) throw Error()
+    refreshing.value = true
+    try {
+      const fresh = await invoke<Snapshot>('update_profile', { change })
+      await applySnapshot(fresh, true)
+    } finally {
+      refreshing.value = false
+    }
   }
 
   let clock: number
@@ -205,6 +205,8 @@ export function useMonitor(graphActive: Ref<boolean>) {
     if (!document.hidden) void refresh()
   }
   onMounted(() => {
+    // Earlier builds kept disabled directories in WebView storage.
+    localStorage.removeItem('disabled')
     void refresh()
     clock = window.setInterval(() => { now.value = Date.now() }, 1000)
     poll = window.setInterval(visible, 5000)
@@ -217,7 +219,7 @@ export function useMonitor(graphActive: Ref<boolean>) {
   })
 
   return {
-    snapshot, selected, runs, tasks, current, task, loading, detail, now, metrics, visibleKeys,
-    showingDemo, refreshing, detailError, error, toggle, setDemo, refresh, loadDetail,
+    snapshot, sources, selected, runs, tasks, current, task, loading, detail, now, metrics, visibleKeys,
+    showingDemo, refreshing, detailError, error, updateProfile, setDemo, refresh, loadDetail,
   }
 }

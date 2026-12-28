@@ -1,4 +1,4 @@
-import { computed } from 'vue'
+import { computed, type ComputedRef, type InjectionKey } from 'vue'
 import { ui, formats } from './i18n'
 
 export interface Turn {
@@ -13,6 +13,7 @@ export interface Run {
   title: string
   source: 'desktop' | 'cli' | 'exec' | 'agent' | 'unknown'
   profile: string
+  profile_id: string
   parent: string | null
   evidence: 'native' | 'id' | 'recorded' | 'probable' | null
   cwd: string
@@ -58,8 +59,17 @@ export function endTime(run: Run, now: number) {
 
 export function label(run: Run): string {
   if (run.source === 'agent') return run.role || run.agent_path?.split('/').pop() || ui.value.agent
-  if (run.source === 'desktop') return 'Desktop'
-  return run.profile === 'Desktop' ? 'Codex CLI' : run.profile
+  return run.profile
+}
+
+export function sourceLabel(run: Run): string {
+  switch (run.source) {
+    case 'desktop': return 'Codex Desktop / IDE'
+    case 'cli': return 'Codex CLI'
+    case 'exec': return 'codex exec'
+    case 'agent': return run.profile + ' · ' + ui.value.agent
+    default: return ''
+  }
 }
 
 export function directory(path: string) {
@@ -90,10 +100,30 @@ export const modeText = computed<Record<string, string>>(() => ({
 }))
 
 export interface Source {
+  id: string
+  icon: keyof typeof profileIcons
+  color: keyof typeof profileColors
   name: string
   directory: string
   state: 'disabled' | 'missing' | 'partial' | 'ready' | 'unavailable'
 }
+
+export const profileIcons = {
+  'device-desktop': 'iconDesktop', terminal: 'iconTerminal', repo: 'iconRepo',
+  briefcase: 'iconWork', person: 'iconPersonal', code: 'iconCode',
+} as const
+export const profileColors = {
+  blue: 'colorBlue', purple: 'colorPurple', pink: 'colorPink', red: 'colorRed',
+  orange: 'colorOrange', green: 'colorGreen', teal: 'colorTeal', gray: 'colorGray',
+} as const
+
+export type Appearance = Pick<Source, 'name' | 'icon' | 'color'>
+export const sourceMap: InjectionKey<ComputedRef<Map<string, Source>>> = Symbol('sources')
+export type ProfileChange =
+  | ({ kind: 'add'; ticket: string } & Appearance)
+  | ({ kind: 'edit'; id: string } & Appearance)
+  | { kind: 'enable'; id: string; enabled: boolean }
+  | { kind: 'remove'; id: string }
 
 export interface Snapshot {
   sources: Source[]

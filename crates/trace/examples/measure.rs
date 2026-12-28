@@ -1,11 +1,23 @@
 //! Diagnostics for local imports. Never print keys, filenames or message content.
-use agent_trace_core::monitor::Monitor;
-use std::time::Instant;
+use agent_trace_core::monitor::{Monitor, ProfileConfig};
+use std::{env, path::PathBuf, time::Instant};
 
-fn main() {
-    let mut monitor = Monitor::local();
+fn main() -> std::io::Result<()> {
+    let mut profiles = Vec::new();
+    for (i, path) in env::args_os().skip(1).enumerate() {
+        profiles.push(ProfileConfig {
+            id: i.to_string(),
+            name: format!("Profile {}", i + 1),
+            directory: PathBuf::from(path).canonicalize()?,
+            icon: "terminal".into(),
+            color: "blue".into(),
+            enabled: true,
+        });
+    }
+
+    let mut monitor = Monitor::new(profiles);
     let start = Instant::now();
-    let snapshot = monitor.refresh(&[], false);
+    let snapshot = monitor.refresh(false);
     let elapsed = start.elapsed();
     let count = |evidence| {
         snapshot
@@ -15,18 +27,17 @@ fn main() {
             .count()
     };
     println!(
-        "Profiles: {:?}. Sessions: {}, native: {}, by ID: {}, recorded: {}, probable: {}. Import {:?}",
+        "Profiles: {:?}. Sessions: {}, native: {}, by ID: {}, probable: {}. Import {:?}",
         snapshot.sources.iter().map(|s| s.state).collect::<Vec<_>>(),
         snapshot.runs.len(),
         count("native"),
         count("id"),
-        count("recorded"),
         count("probable"),
         elapsed
     );
 
     let start = Instant::now();
-    let snapshot = monitor.refresh(&[], false);
+    let snapshot = monitor.refresh(false);
     println!(
         "Refresh {:?}, generation {}",
         start.elapsed(),
@@ -52,4 +63,5 @@ fn main() {
         details.iter().filter(|d| !d.handoffs.is_empty()).count(),
         start.elapsed()
     );
+    Ok(())
 }

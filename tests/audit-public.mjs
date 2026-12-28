@@ -187,14 +187,14 @@ test('В индекс нельзя добавить скрытый профил�
   assert.equal(report.match(/unreviewed binary/g)?.length, 2)
 })
 
-test('Квитанции запускателя и временные файлы игнорируются даже во вложенном каталоге', t => {
+test('Локальные настройки, квитанции запускателя и временные файлы игнорируются во вложенном каталоге', t => {
   const { cwd, git, write, audit } = repo(t)
   write('.gitignore', readFileSync(new URL('../.gitignore', import.meta.url)))
   mkdirSync(join(cwd, 'links'))
   const receipt = parent + '-' + child + '.json'
-  const files = ['links/' + receipt, 'links/.' + receipt + '.123.tmp']
+  const files = ['links/' + receipt, 'links/.' + receipt + '.123.tmp', 'links/profiles.json', 'links/profiles.lock']
   for (const file of files) write(file, token)
-  assert.equal(git('check-ignore', ...files).toString().trim().split('\n').length, 2)
+  assert.equal(git('check-ignore', ...files).toString().trim().split('\n').length, files.length)
   audit(0)
 
   git('add', '-f', ...files)

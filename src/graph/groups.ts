@@ -64,7 +64,7 @@ export function grouped(runs: Run[], selected: string, now: number, cursor: numb
         result.push(child)
         continue
       }
-      const key = JSON.stringify([parent.key, child.profile, child.source, child.role, child.evidence])
+      const key = JSON.stringify([parent.key, child.profile_id, child.source, child.role, child.evidence])
       const bucket = buckets.get(key) ?? []
       bucket.push(child)
       buckets.set(key, bucket)

@@ -27,6 +27,7 @@
       "../docs/design/OCTICONS-LICENSE.txt": "OCTICONS-LICENSE.txt"
     },
     "category": "DeveloperTool",
-    "shortDescription": "Local Codex session inspector"
+    "shortDescription": "Local Codex session inspector",
+    "longDescription": "Trace Codex sessions, agent handoffs, working directories and token usage on this computer."
   }
 }

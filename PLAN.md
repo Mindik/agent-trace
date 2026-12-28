@@ -4,13 +4,17 @@
 
 Follow one local Codex task from Desktop through built-in agents and CLI sessions. In the demo, select a child on the graph, inspect its launch evidence, move back in time and compare the model and reasoning effort with the latest turn. The same selection should survive a language change. See [product behavior](docs/PRODUCT.md) and [data boundaries](docs/SECURITY.md).
 
-The desktop viewer, optional CLI launcher and synthetic demo are implemented. The first release targets Apple silicon and Ubuntu 24.04 on x86-64 and ARM64. The interface and contributor guides support English and Russian. Keep unsupported histories explicit. Do not infer agent intent from messages.
+The desktop viewer, optional CLI launcher and synthetic demo are implemented. The first release targets Apple silicon, Intel Macs and Ubuntu 24.04 on x86-64 and ARM64. The interface and contributor guides support English and Russian. Keep unsupported histories explicit. Do not infer agent intent from messages.
+
+The viewer starts with no sources. The native picker connects one Codex folder at a time. Exercise cancellation, validation, per-source appearance, restart, disconnection and removal before shipping.
 
 ## Before distribution
 
+The first release is a preview (`v0.1.0`). Both READMEs link directly to the four desktop downloads and explain how to check a single file. Keep the optional launcher separate from the first-run path.
+
 - Work from a full clean clone. Run the [verification checklist](.agents/skills/verify/SKILL.md) with synthetic data.
 - Inspect all tracked assets and history, rerun the privacy audit and review dependency alerts. Use the [publication checklist](docs/PUBLICATION.md) before changing repository visibility.
-- Build a manual [release preview](docs/RELEASING.md). Check its six files and checksums, packaged notices and native behavior. Keep the ad hoc macOS signature limitation visible to users.
+- Build a manual [release preview](docs/RELEASING.md). Check its eight files and checksums, packaged notices and native behavior. Keep the ad hoc macOS signature limitation visible to users.
 - Request separate approval for changing visibility, creating a tag and publishing a release.
 
 ## Later

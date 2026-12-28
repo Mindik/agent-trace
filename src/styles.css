@@ -6,6 +6,25 @@ body.dark{color-scheme:dark;--paper:#101419;--bg:#161b22;--sub:#212830;--border:
 
 body,button,input{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
 
+body {
+  --source-blue:var(--blue); --source-purple:var(--violet); --source-pink:#bf3989; --source-red:#cf222e;
+  --source-orange:#bc4c00; --source-green:var(--green); --source-teal:#007b83; --source-gray:var(--muted);
+}
+body.dark {
+  --source-pink:#f778ba; --source-red:#ff7b72; --source-orange:#ffa657; --source-teal:#39c5cf;
+}
+[data-color=blue] { --profile-color:var(--source-blue) }
+[data-color=purple] { --profile-color:var(--source-purple) }
+[data-color=pink] { --profile-color:var(--source-pink) }
+[data-color=red] { --profile-color:var(--source-red) }
+[data-color=orange] { --profile-color:var(--source-orange) }
+[data-color=green] { --profile-color:var(--source-green) }
+[data-color=teal] { --profile-color:var(--source-teal) }
+[data-color=gray] { --profile-color:var(--source-gray) }
+.v.source-icon, .tree.sel .v.source-icon, .node.sel .v.source-icon {
+  color:var(--profile-color,var(--muted)); vertical-align:text-bottom;
+}
+
 button,input,select{background:transparent;color:inherit;font:inherit;letter-spacing:inherit;border:0;border-radius:6px;min-width:0}
 button{cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:6px 9px}
 button:hover,button.sel{background:var(--sub)}
@@ -174,6 +193,14 @@ main > .notice { padding: 12px 24px; background: var(--bg) }
 .demo { color: var(--orange); font-size: 13px; padding: 3px 8px }
 .empty { display: grid; justify-items: center; gap: 16px; padding: 22vh 32px 0; text-align: center }
 .empty p { color: var(--muted) }
+.empty .welcome-folder { width:32px; height:32px }
+.empty .welcome-folder + h1 { font-size:19px; margin:-8px 0 }
+.btn.primary { color:#fff; background:#1f883d; border-color:#1f232826 }
+.btn.primary:hover { background:#1a7f37 }
+.btn.primary .v { color:#fff }
+.btn:disabled { cursor:default; opacity:.55 }
+.profile-error, .empty .profile-error { color:var(--source-red); padding:10px 16px; font-size:13px }
+.sources .profile-error { border-bottom:1px solid var(--line) }
 .search-panel { background:var(--paper); color:var(--ink); width: 580px; padding: 14px; border: 1px solid var(--border) }
 .search-panel .wide:focus { outline: 2px solid var(--blue); outline-offset: -1px }
 #results { overflow: auto; margin-top: 10px; max-height: 52vh }

@@ -1,10 +1,10 @@
 //! Read-only profile boundary. Only resolved keys, never paths, come from the webview.
 use crate::{catalog, history, links, receipts, rollout};
 use rusqlite::{Connection, OpenFlags};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    env,
+    io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -13,16 +13,31 @@ const STATE: &str = "state_5.sqlite";
 const HISTORY: &str = "thread_history_1.sqlite";
 const PAGE: usize = 80;
 
-#[derive(Clone, Serialize)]
-pub struct Source {
+/// The native picker resolves the directory once, before persisting this configuration.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct ProfileConfig {
+    pub id: String,
     pub name: String,
     pub directory: PathBuf,
+    pub icon: String,
+    pub color: String,
+    pub enabled: bool,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Source {
+    pub id: String,
+    pub name: String,
+    pub directory: PathBuf,
+    pub icon: String,
+    pub color: String,
     pub state: &'static str,
 }
 
 #[derive(Clone, Serialize)]
 pub struct Session {
     pub key: String,
+    pub profile_id: String,
     pub profile: String,
     pub parent: Option<String>,
     pub evidence: Option<&'static str>,
@@ -81,6 +96,44 @@ fn file_stamp(file: std::fs::Metadata) -> Option<Stamp> {
     })
 }
 
+fn source_error(error: io::Error) -> &'static str {
+    if error.kind() == io::ErrorKind::NotFound {
+        "missing"
+    } else {
+        "unavailable"
+    }
+}
+
+// Never silently adopt a new destination if a saved directory or ancestor
+// has been replaced with a symlink, including between refresh and selection.
+fn check_directory(root: &Path) -> Result<(), &'static str> {
+    if !root.is_absolute()
+        || !root.symlink_metadata().map_err(source_error)?.is_dir()
+        || root.canonicalize().map_err(source_error)? != root
+    {
+        return Err("unavailable");
+    }
+    Ok(())
+}
+
+fn open_catalog(root: &Path) -> Result<Connection, &'static str> {
+    check_directory(root)?;
+    root.join(STATE).symlink_metadata().map_err(source_error)?;
+    database(root, STATE).map_err(|_| "unavailable")
+}
+
+/// Check the one column required by the catalog without reading any messages.
+/// A profile without a history database still provides a partial catalog.
+pub fn validate_profile(directory: &Path) -> Result<(), &'static str> {
+    let db = open_catalog(directory)?;
+    db.query_row(
+        "SELECT 1 FROM pragma_table_info('threads') WHERE name = 'id'",
+        [],
+        |_| Ok(()),
+    )
+    .map_err(|_| "unavailable")
+}
+
 fn database(root: &Path, name: &str) -> rusqlite::Result<Connection> {
     let path = root.join(name);
     // SQLite can open adjacent WAL, journal and shared-memory files by itself.
@@ -110,7 +163,7 @@ struct Index {
 }
 
 impl Index {
-    fn update(&mut self, db: &Connection, name: &str) -> rusqlite::Result<()> {
+    fn update(&mut self, db: &Connection, profile_id: &str) -> rusqlite::Result<()> {
         let end: i64 = db.query_row(
             "SELECT COALESCE(MAX(rowid),0) FROM thread_items",
             [],
@@ -128,7 +181,7 @@ impl Index {
             .map(|l| l.rowid.saturating_sub(1))
             .min()
             .unwrap_or(self.after);
-        let fresh = history::index_items(db, self.after, commands_after, name)?;
+        let fresh = history::index_items(db, self.after, commands_after, profile_id)?;
         self.launches.retain(|l| l.rowid <= commands_after);
         self.launches.extend(fresh.launches);
         for (id, at) in fresh.updated {
@@ -147,16 +200,20 @@ struct Profile {
 }
 
 impl Profile {
-    fn changed(&mut self, disabled: bool, force: bool) -> bool {
-        if disabled {
-            let changed = self.source.state != "disabled";
-            self.source.state = "disabled";
+    fn changed(&mut self, force: bool) -> bool {
+        if self.source.state == "disabled" {
+            return false;
+        }
+
+        let dir = &self.source.directory;
+        if let Err(state) = check_directory(dir) {
+            let changed = self.source.state != state;
+            self.source.state = state;
             self.stamps.clear();
             self.index = Index::default();
             return changed;
         }
 
-        let dir = &self.source.directory;
         let stamps: Vec<_> = [
             STATE,
             "state_5.sqlite-wal",
@@ -185,19 +242,19 @@ impl Profile {
         }
 
         let root = &self.source.directory;
-        let name = &self.source.name;
-        let Ok(threads) = database(root, STATE).and_then(|db| catalog::read(&db)) else {
-            self.source.state = if root.join(STATE).exists() {
-                "unavailable"
-            } else {
-                "missing"
+        let profile_id = &self.source.id;
+        let threads =
+            match open_catalog(root).and_then(|db| catalog::read(&db).map_err(|_| "unavailable")) {
+                Ok(threads) => threads,
+                Err(state) => {
+                    self.source.state = state;
+                    return;
+                }
             };
-            return;
-        };
 
         let turns = database(root, HISTORY).and_then(|db| {
             let transaction = db.unchecked_transaction()?;
-            self.index.update(&transaction, name)?;
+            self.index.update(&transaction, profile_id)?;
             let turns = history::latest(&transaction)?;
             transaction.commit()?;
             Ok(turns)
@@ -214,9 +271,13 @@ impl Profile {
                 }
             }
             sessions.push(Session {
-                key: format!("{name}:{}", thread.id),
-                profile: name.clone(),
-                parent: thread.parent.as_ref().map(|id| format!("{name}:{id}")),
+                key: format!("{profile_id}:{}", thread.id),
+                profile_id: profile_id.clone(),
+                profile: self.source.name.clone(),
+                parent: thread
+                    .parent
+                    .as_ref()
+                    .map(|id| format!("{profile_id}:{id}")),
                 evidence: thread.parent.as_ref().map(|_| "native"),
                 turn: turns.remove(&thread.id),
                 thread,
@@ -233,14 +294,8 @@ pub struct Monitor {
 }
 
 impl Monitor {
-    pub fn local() -> Self {
-        let roots = match env::var_os("AGENT_TRACE_PROFILES") {
-            Some(value) => env::split_paths(&value).collect(),
-            None => env::home_dir()
-                .map(|home| vec![home.join(".codex"), home.join(".codex-cli")])
-                .unwrap_or_default(),
-        };
-        Self::new(roots).with_receipts(receipts::directory())
+    pub fn with_local_receipts(self) -> Self {
+        self.with_receipts(receipts::directory())
     }
 
     pub fn with_receipts(mut self, directory: Option<PathBuf>) -> Self {
@@ -248,27 +303,33 @@ impl Monitor {
         self
     }
 
-    pub fn new(roots: Vec<PathBuf>) -> Self {
-        let mut seen = HashSet::new();
-        let profiles = roots
+    pub fn new(profiles: Vec<ProfileConfig>) -> Self {
+        let mut ids = HashSet::new();
+        let mut directories = HashSet::new();
+        let profiles = profiles
             .into_iter()
-            .filter(|p| p.is_absolute())
-            .enumerate()
-            .filter_map(|(i, root)| {
-                let directory = root.canonicalize().unwrap_or(root);
-                if !seen.insert(directory.clone()) {
+            .filter_map(|config| {
+                if !config.directory.is_absolute()
+                    || config.id.trim().is_empty()
+                    || config.id.contains(':')
+                    || ids.contains(&config.id)
+                    || !directories.insert(config.directory.clone())
+                {
                     return None;
                 }
-                let name = match i {
-                    0 => "Desktop".to_owned(),
-                    1 => "codex2".to_owned(),
-                    _ => format!("CLI {}", i + 1),
-                };
+                ids.insert(config.id.clone());
                 Some(Profile {
                     source: Source {
-                        name,
-                        directory,
-                        state: "pending",
+                        id: config.id,
+                        name: config.name,
+                        directory: config.directory,
+                        icon: config.icon,
+                        color: config.color,
+                        state: if config.enabled {
+                            "pending"
+                        } else {
+                            "disabled"
+                        },
                     },
                     stamps: Vec::new(),
                     index: Index::default(),
@@ -283,14 +344,13 @@ impl Monitor {
         }
     }
 
-    pub fn refresh(&mut self, disabled: &[String], force: bool) -> &Snapshot {
+    pub fn refresh(&mut self, force: bool) -> &Snapshot {
         let mut changed = self.snapshot.revision == 0;
-        changed |= self.receipts.refresh(force);
+        if self.profiles.iter().any(|p| p.source.state != "disabled") {
+            changed |= self.receipts.refresh(force);
+        }
         for profile in &mut self.profiles {
-            let off = disabled
-                .iter()
-                .any(|key| Path::new(key) == profile.source.directory);
-            changed |= profile.changed(off, force);
+            changed |= profile.changed(force);
         }
         if !changed {
             if let Some((key, prior)) = &self.selected {
@@ -333,7 +393,12 @@ impl Monitor {
         std::iter::once(session)
             .chain(parent)
             .map(|s| {
-                let profile = self.snapshot.sources.iter().find(|p| p.name == s.profile)?;
+                let profile = self
+                    .snapshot
+                    .sources
+                    .iter()
+                    .find(|p| p.id == s.profile_id)?;
+                check_directory(&profile.directory).ok()?;
                 let fd = rollout::open_log(&profile.directory, &s.thread.rollout, &s.thread.id)?;
                 file_stamp(fd.metadata().ok()?)
             })
@@ -351,12 +416,15 @@ impl Monitor {
             .filter(|s| matches!(s.state, "ready" | "partial"))
         {
             let root = &profile.directory;
+            if check_directory(root).is_err() {
+                continue;
+            }
             let mut db = None;
             for session in self
                 .snapshot
                 .runs
                 .iter()
-                .filter(|s| s.profile == profile.name && wanted.contains(&s.key))
+                .filter(|s| s.profile_id == profile.id && wanted.contains(&s.key))
             {
                 let t = &session.thread;
                 let context = rollout::usage(root, &t.rollout, &t.id);
@@ -383,8 +451,9 @@ impl Monitor {
             .snapshot
             .sources
             .iter()
-            .find(|p| p.name == session.profile)?;
+            .find(|p| p.id == session.profile_id)?;
         let root = &profile.directory;
+        check_directory(root).ok()?;
         if before.is_none() {
             self.selected = Some((session.key.clone(), self.journals(key)));
         }
