@@ -24,6 +24,10 @@ npm ci --ignore-scripts --no-audit
 
 If you already have a compatible Chromium executable, set `CHROMIUM_PATH` to its absolute path and skip the browser download. Cargo may need to download locked crates on first use. Tests use synthetic data and run without a development server.
 
+## Check Vue types
+
+`npm run build` runs TypeScript 7.1 before Vite. The `--runExternalCode` flag lets TypeScript run the pinned `@vue/content-mapper` for `.vue` files. Review changes to the mapper and `tsconfig.json` before running them. Run `npm run test:types` to check that valid templates pass and invalid props, events, slots and generic bindings produce diagnostics.
+
 ## Check a fresh clone
 
 Run the following checks from the root of the prepared checkout. For a release, first clone the reviewed commit into an empty directory, confirm `git rev-parse HEAD` matches the intended revision, and repeat setup there. This catches missing files and accidental dependencies on local build output.

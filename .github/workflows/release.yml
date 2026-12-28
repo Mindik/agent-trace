@@ -80,6 +80,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: bash scripts/ci/linux-deps.sh
       - run: npm ci --ignore-scripts --no-audit
+      - run: npm run test:types
       - name: Package the desktop and launcher, check binaries and notices
         env:
           TARGET: ${{ matrix.target }}
