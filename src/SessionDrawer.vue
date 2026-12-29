@@ -40,7 +40,10 @@ function save(value: number | null) {
 function begin(event: PointerEvent) {
   if (event.button !== 0 || !event.isPrimary || drag.value) return
 
+  // WebKit can select text across both panes once the pointer leaves the handle.
+  event.preventDefault()
   const handle = event.currentTarget as HTMLElement
+  handle.focus({ preventScroll: true })
   handle.setPointerCapture(event.pointerId)
   drag.value = { id: event.pointerId, x: event.clientX, start: width.value, current: width.value }
 }

@@ -926,6 +926,38 @@ scenario('Повреждённая дата одной сессии не меш�
   assert.deepEqual(app.errors, [])
 })
 
+scenario('Перетаскивание разделителя не выделяет текст и не мешает потом его скопировать', async context => {
+  const { page, button, errors } = await openApp(context)
+  await button('Открыть пример')
+  const divider = page.getByRole('separator', { name: 'Ширина списка задач' })
+  const box = await divider.boundingBox()
+  // WebKit can start a selection outside the handle despite user-select: none.
+  // Chromium alone does not reproduce it, so also check the initiating event.
+  await divider.evaluate(handle => handle.addEventListener('pointerdown', event => {
+    window.resizePrevented = event.defaultPrevented
+  }, { once: true }))
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(90, 300, { steps: 8 })
+  await page.mouse.move(850, 75, { steps: 8 })
+  assert.equal(await page.evaluate(() => getSelection().toString()), '')
+  await page.mouse.up()
+  assert.equal(await page.evaluate(() => window.resizePrevented), true)
+  assert.equal(await page.evaluate(() => getSelection().toString()), '')
+  assert.ok(await divider.evaluate(handle => document.activeElement === handle))
+  await page.keyboard.press('ArrowLeft')
+  assert.equal(await divider.getAttribute('aria-valuenow'), '504')
+
+  const title = await page.locator('h1').boundingBox()
+  await page.mouse.move(title.x + 1, title.y + title.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(title.x + 125, title.y + title.height / 2, { steps: 6 })
+  await page.mouse.up()
+  assert.match(await page.evaluate(() => getSelection().toString()), /^Маршрут/)
+  assert.deepEqual(errors, [])
+})
+
 scenario('Изменение ширины списка задач сохраняет выбор и подгоняет граф', async context => {
   const app = await openApp(context)
   const { page } = app
