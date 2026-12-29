@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { QDialog, QToggle } from 'quasar'
 import { useGraphWindow } from './useGraphWindow'
 import { useMonitor } from './useMonitor'
+import { retainDrawerSources } from './drawerPreferences'
 import { useProfileEditor } from './useProfileEditor'
 import ProfileSettings from './ProfileSettings.vue'
 import SourceIcon from './SourceIcon.vue'
@@ -37,6 +38,9 @@ const {
   showingDemo, refreshing, detailError, error, updateProfile, setDemo, refresh, loadDetail,
 } = useMonitor(activityActive, computed(() => activityActive.value && mode.value === 'graph'))
 provide(sourceMap, computed(() => new Map(sources.value.map(s => [s.id, s]))))
+// Removing a source in another window must also discard its in-memory pins.
+const drawerKey = computed(() => snapshot.value.revision ? snapshot.value.sources.map(s => s.id).join(':') : undefined)
+watch(drawerKey, () => retainDrawerSources(snapshot.value.sources))
 const editor = useProfileEditor(sources, refreshing, updateProfile)
 
 async function connectFirst() {
@@ -58,10 +62,18 @@ const shortcut = navigator.platform.includes('Mac') ? '⌘ K' : 'Ctrl K'
 const search = ref(false)
 const query = ref('')
 const resultIndex = ref(0)
+const taskProjects = computed(() => {
+  const byRun = new Map<string, string>()
+  for (const { root, members } of tasks.value) {
+    if (!root.project) continue
+    for (const member of members) byRun.set(member.key, root.project.name)
+  }
+  return byRun
+})
 const matches = computed(() => {
   const words = query.value.toLocaleLowerCase().trim().split(/\s+/)
   return runs.value.filter(run => {
-    const fields = [run.title, run.profile, run.role, run.agent_path, run.branch, run.cwd,
+    const fields = [run.title, taskProjects.value.get(run.key), run.profile, run.role, run.agent_path, run.branch, run.cwd,
       run.model, run.effort, run.key].join(' ').toLocaleLowerCase()
     return words.every(w => fields.includes(w))
   }).slice(0, 60)
@@ -181,7 +193,8 @@ function selectSession(key: string) {
         </template>
       </div>
       <div v-else class="layout">
-        <SessionList v-model:open="openBranches" :inert="expanded" :tasks="tasks" :task="task"
+        <SessionList :key="showingDemo ? 'demo' : drawerKey" v-model:open="openBranches"
+          :inert="expanded" :tasks="tasks" :task="task" :demo="showingDemo"
           :selected="selected" :now="now" :cursor="cursor" @select="selectSession" @history="navigate('history')" />
 
         <section>
@@ -252,7 +265,7 @@ function selectSession(key: string) {
           :class="{ sel: i === resultIndex }" @click="select(run.key)">
           <SourceIcon :run="run" />
           <span class="short">{{ run.title }}</span>
-          <small class="end">{{ label(run) }} · {{ directory(run.cwd) }}</small>
+          <small class="end" :title="run.cwd">{{ label(run) }} · {{ taskProjects.get(run.key) ?? directory(run.cwd) }}</small>
         </button>
         <p v-if="!matches.length" class="muted notice">{{ ui.noMatches }}</p>
       </div>

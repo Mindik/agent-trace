@@ -6,23 +6,23 @@ AgentTrace is a local desktop app for following work across Codex Desktop, built
 
 ![A sample task moving from Desktop to a CLI session and a reviewer](docs/design/graph-en.png)
 
-## Download [v0.1.1](https://github.com/Mindik/agent-trace/releases/tag/v0.1.1) · Pre-release
+## Download [v0.2.0](https://github.com/Mindik/agent-trace/releases/tag/v0.2.0) · Pre-release
 
 Choose **one** desktop app. The separate `agent-trace-run` launcher is optional. No terminal setup or API key is needed to view sessions.
 
 | System | Processor | Download |
 | --- | --- | --- |
-| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-arm64.zip) |
-| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-x64.zip) |
-| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-amd64.deb) |
-| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-arm64.deb) |
+| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-macos-arm64.zip) |
+| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-macos-x64.zip) |
+| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-linux-amd64.deb) |
+| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-linux-arm64.deb) |
 
 On a Mac, check **Apple menu → About This Mac**. An Apple M-series chip means Apple silicon. On Ubuntu, `dpkg --print-architecture` prints `amd64` or `arm64`.
 
 <details>
 <summary>Verify a single download with SHA-256</summary>
 
-Save [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/SHA256SUMS) next to the file. Open a terminal in that folder and run the command for your system. Replace the example filename with the exact name from the table.
+Save [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/SHA256SUMS) next to the file. Open a terminal in that folder and run the command for your system. Replace the example filename with the exact name from the table.
 
 **macOS**
 
@@ -67,6 +67,10 @@ If you opened the demo, click **Exit demo**. AgentTrace starts with no connected
 Only the desktop viewer needs to be open. It doesn't start Codex or require a launcher. Without `thread_history_1.sqlite`, you can still see the session list, but the event feed is unavailable.
 
 The viewer opens `state_5.sqlite` and `thread_history_1.sqlite` read-only and reads selected events from matching local session logs. SQLite may create temporary WAL sidecar files. Available fields depend on the Codex version and retained history. The visible window checks for updates every five seconds.
+
+### Organize the task list
+
+Switch between **Projects** and **Activity** above the task list. **Projects** uses assignments from Codex, including the optional `.codex-global-state.sqlite` in a connected folder. Projects can share a directory. Tasks without a confirmed assignment appear under **No project**. You can pin a project or a long-running task, then expand **Inactive** to browse earlier tasks. Drag the divider to resize the list or double-click to reset its width.
 
 AgentTrace has no telemetry and needs no API keys. Session text and command output can contain secrets. Use the demo for screenshots and read the [data boundaries](docs/SECURITY.md) before sharing anything.
 

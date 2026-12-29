@@ -48,7 +48,7 @@ const limit = 20
 const start = ref(0)
 const table = ref<HTMLElement>()
 const size = computed(() => props.page === 'history' ? history.value.length
-  : props.page === 'stats' ? stats.value.projects.length : folders.value.length)
+  : props.page === 'stats' ? stats.value.directories.length : folders.value.length)
 watch([() => props.page, archive, profile, order, descending, days], () => { start.value = 0 })
 watch(size, value => { if (start.value >= value) start.value = 0 })
 watch(profiles, list => { if (!list.includes(profile.value)) profile.value = '' })
@@ -146,7 +146,7 @@ function participants(runs: Run[]) {
           </div>
         </div>
       </div>
-      <h2>{{ ui.projects }}</h2>
+      <h2>{{ ui.tokensByFolder }}</h2>
     </template>
 
     <template v-else>
@@ -188,7 +188,7 @@ function participants(runs: Run[]) {
                 <small v-if="row.root.archived" class="badge">{{ ui.archive }}</small>
               </button>
             </td>
-            <td :title="row.root.cwd">{{ directory(row.root.cwd) }}</td>
+            <td :title="row.root.cwd">{{ row.root.project?.name ?? ui.noProject }}</td>
             <td :title="row.root.profile"><SourceIcon :run="row.root" /> {{ row.root.profile }}</td>
             <td :title="row.probable ? ui.probableHint : undefined">
               {{ row.probable ? '≈' : '' }}{{ num(row.count) }}
@@ -199,10 +199,10 @@ function participants(runs: Run[]) {
         </tbody>
       </table>
 
-      <table v-else-if="page === 'stats'" class="list projects">
-        <thead><tr><th>{{ ui.project }}</th><th>{{ ui.tokens }}</th><th>{{ ui.tokenShare }}</th></tr></thead>
+      <table v-else-if="page === 'stats'" class="list directories">
+        <thead><tr><th>{{ ui.workspaceDirectory }}</th><th>{{ ui.tokens }}</th><th>{{ ui.tokenShare }}</th></tr></thead>
         <tbody>
-          <tr v-for="{ latest, tokens } in stats.projects.slice(start, start + limit)" :key="latest.key"
+          <tr v-for="{ latest, tokens } in stats.directories.slice(start, start + limit)" :key="latest.key"
             :data-go="latest.key" @click="emit('select', latest.key)">
             <td>
               <button class="open" :title="latest.cwd">
@@ -274,7 +274,7 @@ select:focus-visible { outline: 2px solid var(--blue); }
 .workspaces th:first-child { width: 33%; }
 .workspaces th:nth-child(2) { width: 25%; }
 .workspaces td:nth-child(3) { white-space: normal; }
-.projects th:first-child { width: 43%; }
+.directories th:first-child { width: 43%; }
 .open { padding: 0; width: 100%; justify-content: start; gap: 9px; vertical-align: middle; }
 .open:hover { background: transparent; }
 .truncate { text-overflow: ellipsis; overflow: hidden; }

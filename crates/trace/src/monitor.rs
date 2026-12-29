@@ -1,5 +1,5 @@
 //! Read-only profile boundary. Only resolved keys, never paths, come from the webview.
-use crate::{catalog, history, links, receipts, rollout};
+use crate::{catalog, history, links, projects, receipts, rollout};
 use rusqlite::{Connection, OpenFlags};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,6 +11,7 @@ use std::{
 
 const STATE: &str = "state_5.sqlite";
 const HISTORY: &str = "thread_history_1.sqlite";
+const DESKTOP: &str = ".codex-global-state.sqlite";
 const PAGE: usize = 80;
 
 /// The native picker resolves the directory once, before persisting this configuration.
@@ -219,6 +220,8 @@ impl Profile {
             "state_5.sqlite-wal",
             HISTORY,
             "thread_history_1.sqlite-wal",
+            DESKTOP,
+            ".codex-global-state.sqlite-wal",
         ]
         .map(|file| stamp(&dir.join(file)))
         .into();
@@ -243,7 +246,7 @@ impl Profile {
 
         let root = &self.source.directory;
         let profile_id = &self.source.id;
-        let threads =
+        let mut threads =
             match open_catalog(root).and_then(|db| catalog::read(&db).map_err(|_| "unavailable")) {
                 Ok(threads) => threads,
                 Err(state) => {
@@ -251,6 +254,11 @@ impl Profile {
                     return;
                 }
             };
+
+        // Desktop settings are optional. A CLI-only profile still has a catalog.
+        if let Ok(db) = database(root, DESKTOP) {
+            let _ = projects::apply_desktop(&db, &mut threads);
+        }
 
         let turns = database(root, HISTORY).and_then(|db| {
             let transaction = db.unchecked_transaction()?;

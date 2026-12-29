@@ -1,6 +1,6 @@
 {
   "name": "agent-trace",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Local desktop viewer for Codex sessions, agent handoffs and token usage",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "audit:public": "node scripts/audit-public.mjs",
     "test:audit": "node --test tests/audit-public.mjs tests/rust-notices.mjs",
     "test": "npm run build && npm run test:ui",
-    "test:ui": "node --test tests/ui.mjs tests/metrics.mjs tests/i18n.mjs",
+    "test:ui": "node --test tests/ui.mjs tests/projects.mjs tests/metrics.mjs tests/i18n.mjs",
     "test:types": "node --test tests/vue-types.mjs",
     "test:core": "cargo test --locked --manifest-path crates/trace/Cargo.toml",
     "test:window": "cargo run --locked --manifest-path src-tauri/Cargo.toml --release --example check_window",

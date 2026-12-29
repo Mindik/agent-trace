@@ -37,7 +37,7 @@ npm run check
 npm run test:window
 ```
 
-The first command covers the audit tests, Rust core, type checking, production build and Chromium. The second exercises the native WebView and IPC. On headless Linux, use the Xvfb invocation in [CI](.github/workflows/ci.yml). The [verification guide](.agents/skills/verify/SKILL.md) lists focused checks by layer.
+The first command covers the audit tests, Rust core, type checking, production build and Chromium. The second exercises the native WebView and IPC. On Linux the test opens a temporary window so WebKitGTK can measure the sidebar. Use the Xvfb command in [CI](.github/workflows/ci.yml) to run it on a virtual display. The [verification guide](.agents/skills/verify/SKILL.md) lists focused checks by layer.
 
 ## Submit a change
 

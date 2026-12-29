@@ -29,6 +29,30 @@
     return click(form.querySelector('button[type=submit]'), 'connect-profile')
   }
   if (step === 'connect-profile') {
+    const groups = sidebar?.querySelectorAll('.project')
+    if (groups?.length !== 3 || !groups[0].contains(row('alpha')) || !groups[1].contains(row('one'))) {
+      return 'reading projects'
+    }
+    if (groups[1].querySelector('.project-name')?.textContent !== 'Atlas' ||
+        groups[1].querySelector('.project-count b')?.textContent !== '1') return 'checking project activity'
+
+    const divider = page.querySelector('[role=separator]')
+    window.drawerWidth = divider.parentElement.getBoundingClientRect().width
+    divider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    window.checkStep = 'resize-drawer'
+    return 'resize-drawer'
+  }
+  if (step === 'resize-drawer') {
+    const divider = page.querySelector('[role=separator]')
+    const width = divider.parentElement.getBoundingClientRect().width
+    if (width <= window.drawerWidth || width !== Number(divider.getAttribute('aria-valuenow'))) {
+      return [step, document.visibilityState, 'viewport', document.documentElement.clientWidth,
+        'width', window.drawerWidth, width, 'max', divider.getAttribute('aria-valuemax')].join(' ')
+    }
+    divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    return click(page.querySelector('.switcher button:last-child'), 'activity-list')
+  }
+  if (step === 'activity-list') {
     const active = sidebar?.querySelector(ru ? '[aria-label="Активные"]' : '[aria-label="Active"]')
     if (active?.querySelector('.source-icon[data-color=purple][title=Synthetic]') &&
         active.querySelector('.short')?.textContent === 'Alpha' && active.contains(row('one')) &&

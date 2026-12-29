@@ -110,12 +110,12 @@ export function statistics(runs: Run[], today: number, days: number) {
     values: profiles.map(profile => tokenCount(group.filter(run => run.profile === profile))),
   }))
 
-  const projects = byDirectory(sessions).map(group => ({
+  const directories = byDirectory(sessions).map(group => ({
     latest: group[0]!, tokens: tokenCount(group),
   })).sort((a, b) => (b.tokens.total ?? -1) - (a.tokens.total ?? -1))
 
   return {
-    profiles, chart, projects,
+    profiles, chart, directories,
     tokens: tokenCount(sessions),
     count: sessions.length,
     children: sessions.filter(run => run.parent).length,

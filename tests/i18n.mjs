@@ -2,6 +2,24 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fakeProfile, openApp } from './browser.mjs'
 
+// Capture the README images from the same built-in demo in both languages.
+async function showProjects(app, language) {
+  const { page } = app
+  const ru = language === 'ru'
+  await app.button(ru ? 'Проекты' : 'Projects')
+  await app.button(ru ? 'Закрепить проект Навигация' : 'Pin project Navigation')
+  for (const name of ['AgentTrace', ru ? 'Редактор' : 'Editor']) {
+    const project = page.locator('aside').getByRole('group', { name, exact: true })
+    await project.getByRole('button', { name, exact: true }).click()
+    await project.getByRole('button', { name: ru ? /Неактивные/ : /Inactive/ }).click()
+  }
+  await app.button(ru ? 'Закрепить задачу Дубли при импорте CSV' : 'Pin task Duplicate CSV rows')
+  await app.button(ru ? 'Вписать граф' : 'Fit graph')
+  await page.mouse.move(0, 0)
+  assert.equal(await page.locator('aside [aria-current=true] .short').innerText(), 'codex2')
+  await page.screenshot({ path: `test-results/graph-${language}.png`, animations: 'disabled' })
+}
+
 test('A system locale without a translation opens in English and the entire demo is localized', async context => {
   const app = await openApp(context, undefined, undefined, 'de-DE')
   const { page } = app
@@ -14,7 +32,7 @@ test('A system locale without a translation opens in English and the entire demo
   assert.ok(await page.getByRole('group', { name: 'Active', exact: true }).isVisible())
   assert.ok(await page.getByRole('button', { name: 'Lay out vertically' }).isVisible())
   assert.ok(await page.getByRole('slider', { name: 'Time', exact: true }).isVisible())
-  await page.screenshot({ path: 'test-results/graph-en.png' })
+  await showProjects(app, 'en')
 
   await app.pick('reviewer')
   assert.match(await page.locator('.handoff p').first().innerText(), /Check whether the tests cover/)
@@ -36,8 +54,7 @@ test('Changing the interface language preserves selection, replay position and p
   const app = await openApp(context)
   const { page } = app
   await app.button('Открыть пример')
-  await app.button('Вписать граф')
-  await page.screenshot({ path: 'test-results/graph-ru.png' })
+  await showProjects(app, 'ru')
   await app.pick('reviewer')
   await app.seek(145)
   const before = await page.getByRole('slider', { name: 'Время', exact: true }).inputValue()
