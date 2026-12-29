@@ -8,11 +8,11 @@ The desktop viewer, optional CLI launcher and synthetic demo are implemented. Th
 
 The viewer starts with no sources. The native picker connects one Codex folder at a time. Exercise cancellation, validation, per-source appearance, restart, disconnection and removal before shipping.
 
-The development build adds a resizable task sidebar with Projects and Activity views. Verify that two projects sharing a directory stay separate, that pinned tasks survive a project rename and that removing a source clears its saved pins. Recheck both the direct catalog and the optional Desktop membership data when Codex changes its schema.
+The task sidebar is resizable with Projects and Activity views. Verify that two projects sharing a directory stay separate, that pinned tasks survive a project rename and that removing a source clears its saved pins. Recheck both the direct catalog and the optional Desktop membership data when Codex changes its schema.
 
 ## Before distribution
 
-The current preview is `v0.1.1`. Both READMEs link directly to the four desktop downloads and explain how to check a single file. Keep the optional launcher separate from the first-run path.
+The current preview is `v0.2.0`. Both READMEs link directly to the four desktop downloads and explain how to check a single file. Keep the optional launcher separate from the first-run path.
 
 - Work from a full clean clone. Run the [verification checklist](.agents/skills/verify/SKILL.md) with synthetic data.
 - Inspect all tracked assets and history, rerun the privacy audit and review dependency alerts. Use the [publication checklist](docs/PUBLICATION.md) before changing repository visibility.

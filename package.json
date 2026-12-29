@@ -1,6 +1,6 @@
 {
   "name": "agent-trace",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "private": true,
   "description": "Local desktop viewer for Codex sessions, agent handoffs and token usage",
   "license": "MIT",

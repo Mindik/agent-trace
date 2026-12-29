@@ -6,23 +6,23 @@ AgentTrace показывает, как задача проходит через
 
 ![Передача вымышленной задачи из Desktop в CLI и дальше на ревью](docs/design/graph-ru.png)
 
-## Скачать [v0.1.1](https://github.com/Mindik/agent-trace/releases/tag/v0.1.1) · Предварительная версия
+## Скачать [v0.2.0](https://github.com/Mindik/agent-trace/releases/tag/v0.2.0) · Предварительная версия
 
 Выбери **одно** приложение. Отдельный запускатель `agent-trace-run` нужен только для дополнительной привязки запусков CLI. Для просмотра сессий настраивать терминал и вводить ключ API не нужно.
 
 | Система | Процессор | Скачать |
 | --- | --- | --- |
-| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-arm64.zip) |
-| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-macos-x64.zip) |
-| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-amd64.deb) |
-| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/AgentTrace-linux-arm64.deb) |
+| macOS | Apple silicon | [AgentTrace-macos-arm64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-macos-arm64.zip) |
+| macOS | Intel | [AgentTrace-macos-x64.zip](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-macos-x64.zip) |
+| Ubuntu 24.04 | Intel / AMD (x86-64) | [AgentTrace-linux-amd64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-linux-amd64.deb) |
+| Ubuntu 24.04 | ARM64 | [AgentTrace-linux-arm64.deb](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/AgentTrace-linux-arm64.deb) |
 
 На Mac открой **меню Apple → Об этом Mac**. Для чипов Apple серии M выбери Apple silicon. В Ubuntu команда `dpkg --print-architecture` покажет `amd64` или `arm64`.
 
 <details>
 <summary>Проверить SHA-256 одного файла</summary>
 
-Сохрани [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.1.1/SHA256SUMS) рядом со скачанным файлом. Открой терминал в этой папке и выполни команду для своей системы. Подставь точное имя файла из таблицы.
+Сохрани [SHA256SUMS](https://github.com/Mindik/agent-trace/releases/download/v0.2.0/SHA256SUMS) рядом со скачанным файлом. Открой терминал в этой папке и выполни команду для своей системы. Подставь точное имя файла из таблицы.
 
 **macOS**
 
@@ -68,9 +68,9 @@ grep -F '  AgentTrace-linux-amd64.deb' SHA256SUMS | sha256sum -c -
 
 Приложение открывает `state_5.sqlite` и `thread_history_1.sqlite` только для чтения и выбирает события из локальных журналов соответствующих сессий. SQLite может создать рядом служебные файлы WAL. Набор доступных данных зависит от версии Codex и сохранённой истории. Видимое окно проверяет обновления каждые пять секунд.
 
-### Панель задач в версии для разработки
+### Как работать со списком задач
 
-Над списком задач можно выбрать **Проекты** или **Активность**. В режиме **Проекты** используются назначения из Codex, в том числе из `.codex-global-state.sqlite`, если эта база есть в подключённой папке. Одна папка может относиться к нескольким проектам. Задачи без подтверждённого назначения попадают в раздел **Без проекта**. Проекты и долгоживущие задачи можно закрепить, а прежние задачи раскрыть в разделе **Неактивные**. Потяни за границу панели, чтобы изменить ширину. Двойной щелчок вернёт исходный размер. В сборках v0.1.1 этих возможностей ещё нет.
+Над списком задач можно выбрать **Проекты** или **Активность**. В режиме **Проекты** используются назначения из Codex, в том числе из `.codex-global-state.sqlite`, если эта база есть в подключённой папке. Одна папка может относиться к нескольким проектам. Задачи без подтверждённого назначения попадают в раздел **Без проекта**. Проекты и долгоживущие задачи можно закрепить, а прежние задачи раскрыть в разделе **Неактивные**. Потяни за границу панели, чтобы изменить ширину. Двойной щелчок вернёт исходный размер.
 
 В приложении нет телеметрии. Ключи API не требуются. Сообщения и вывод команд могут содержать секреты. Для снимков экрана используй пример. Перед отправкой материалов прочитай про [границы данных](docs/SECURITY.md).
 
