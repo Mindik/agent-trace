@@ -8,12 +8,19 @@ export interface Turn {
   duration: number | null
 }
 
+export interface Project {
+  id: string
+  name: string
+  position: number | null
+}
+
 export interface Run {
   key: string
   title: string
   source: 'desktop' | 'cli' | 'exec' | 'agent' | 'unknown'
   profile: string
   profile_id: string
+  project?: Project | null
   parent: string | null
   evidence: 'native' | 'id' | 'recorded' | 'probable' | null
   cwd: string

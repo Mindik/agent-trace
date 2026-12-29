@@ -1,4 +1,4 @@
-import type { Detail, Entry, Run, Snapshot } from './model'
+import type { Detail, Entry, Project, Run, Snapshot } from './model'
 
 // Times below are seconds from the beginning of a synthetic seven-minute trace.
 type Line = [number, 'user' | 'commentary' | 'final_answer', string]
@@ -23,6 +23,12 @@ export function demo(now: number, language: 'en' | 'ru' = 'ru'): { snapshot: Sna
   const details: Record<string, Detail> = {}
   const at = (second: number) => now + (second - 420) * 1000
   const localized = (ru: string, en: string) => language === 'ru' ? ru : en
+  const editor = { id: 'studio', name: localized('Редактор', 'Editor'), position: 2 }
+  const projects: Record<string, Project> = {
+    desktop: { id: 'routes', name: localized('Навигация', 'Navigation'), position: 0 },
+    deep: { id: 'trace', name: 'AgentTrace', position: 1 },
+    csv: editor, updates: editor,
+  }
 
   function add(session: Session, lines: Line[]) {
     const { key, title, start, end, profile = 'Desktop', parent = null, project = 'trail-map' } = session
@@ -38,6 +44,7 @@ export function demo(now: number, language: 'en' | 'ru' = 'ru'): { snapshot: Sna
 
     runs.push({
       key, title, profile, profile_id: profile, parent, cwd,
+      project: projects[key] ?? null,
       source: agent ? 'agent' : profile === 'Desktop' ? 'desktop' : 'exec',
       evidence: agent ? 'native' : parent ? 'id' : null,
       role: agent ? key : null, agent_path: agent ? ownerPath + '/' + key : '/root',

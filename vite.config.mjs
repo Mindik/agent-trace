@@ -8,7 +8,8 @@ const names = [
   'plus', 'pencil', 'person', 'briefcase', 'code', 'check', 'trash',
   'alert', 'arrow-right', 'archive', 'check-circle-fill', 'check-circle', 'chevron-down',
   'chevron-right', 'chevron-left', 'clock', 'comment', 'device-desktop', 'file-directory',
-  'gear', 'globe', 'git-branch', 'graph', 'history', 'info', 'issue-opened', 'link', 'list-unordered',
+  'gear', 'globe', 'git-branch', 'graph', 'history', 'inbox', 'info', 'issue-opened', 'link', 'list-unordered',
+  'pin', 'file-directory-fill',
   'lock', 'moon', 'pause', 'play', 'pulse', 'repo', 'search', 'skip', 'stop',
   'screen-full', 'screen-normal', 'arrow-down', 'sun', 'sync', 'terminal', 'workflow', 'x', 'x-circle-fill', 'dot', 'hourglass', 'eye',
 ]

@@ -22,6 +22,16 @@ fn profiles() -> (TempDir, Desktop) {
         CREATE TABLE thread_spawn_edges(parent_thread_id TEXT, child_thread_id TEXT);
         INSERT INTO thread_spawn_edges VALUES ('one','two'),('one','three');"
     ).unwrap();
+    let projects = Connection::open(dir.path().join(".codex-global-state.sqlite")).unwrap();
+    projects.execute_batch(
+        r#"CREATE TABLE settings(scope TEXT, key TEXT, value TEXT, PRIMARY KEY(scope, key));
+        INSERT INTO settings VALUES
+        ('global','local-projects','{"a":{"id":"a","name":"Atlas"},"b":{"id":"b","name":"Studio"}}'),
+        ('global','thread-project-assignments','{"one":{"projectKind":"local","projectId":"a"},
+            "two":{"projectKind":"local","projectId":"b"},"alpha":{"projectKind":"local","projectId":"b"}}'),
+        ('global','thread-project-membership-host-ids','{"one":"local","two":"local","alpha":"local"}'),
+        ('global','project-order','["b","a"]');"#
+    ).unwrap();
     let history = Connection::open(dir.path().join("thread_history_1.sqlite")).unwrap();
     history.execute_batch(
         r#"CREATE TABLE thread_items(thread_id TEXT, item_id TEXT, rollout_ordinal INTEGER,
@@ -80,6 +90,7 @@ fn main() {
     // Do not steal focus or flash another window while the real app is open.
     context.config_mut().app.windows[0].visible = false;
     context.config_mut().app.windows[0].focus = false;
+    context.config_mut().app.windows[0].incognito = true;
     let app = agent_trace::app()
         .append_invoke_initialization_script(
             r#";window.addEventListener('error', event => {

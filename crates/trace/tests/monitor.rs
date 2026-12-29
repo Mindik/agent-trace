@@ -12,6 +12,7 @@ use tempfile::{tempdir, TempDir};
 
 const STATE: &str = "state_5.sqlite";
 const HISTORY: &str = "thread_history_1.sqlite";
+const DESKTOP: &str = ".codex-global-state.sqlite";
 const TASK: &str = "Synthetic private task: verify an offline import in the example project.";
 
 fn config(id: &str, root: &Path) -> ProfileConfig {
@@ -111,6 +112,39 @@ fn find<'a>(snapshot: &'a Snapshot, key: &str) -> &'a Session {
     snapshot.runs.iter().find(|run| run.key == key).unwrap()
 }
 
+fn project(snapshot: &Snapshot, key: &str) -> Value {
+    serde_json::to_value(find(snapshot, key)).unwrap()["project"].take()
+}
+
+fn desktop_projects(root: &Path) -> Connection {
+    let db = Connection::open(root.join(DESKTOP)).unwrap();
+    db.execute_batch(
+        r#"CREATE TABLE settings (scope TEXT, key TEXT, value TEXT, PRIMARY KEY(scope, key));
+           INSERT INTO settings VALUES
+             ('global','local-projects','{
+               "a":{"id":"a","name":"Atlas","rootPaths":["/private-root"]},
+               "b":{"id":"b","name":"Borealis"},
+               "c":{"id":"other","name":"Mismatched ID"}}'),
+             ('global','project-order','["b","a"]'),
+             ('global','thread-project-assignments','{
+               "one":{"projectKind":"local","projectId":"a"},
+               "two":{"projectKind":"local","projectId":"b"},
+               "removed":{"projectKind":"local","projectId":"a"},
+               "remote":{"projectKind":"local","projectId":"a"},
+               "cloud":{"projectKind":"cloud","projectId":"a"},
+               "deleted":{"projectKind":"local","projectId":"missing"},
+               "mismatch":{"projectKind":"local","projectId":"c"}}'),
+             ('global','thread-project-membership-host-ids','{
+               "one":"local","two":"local","removed":"local","remote":"other",
+               "cloud":"local","deleted":"local","mismatch":"local"}'),
+             ('global','projectless-thread-ids','["removed"]'),
+             ('other','local-projects','{"a":{"id":"a","name":"Private account"}}'),
+             ('global','unrelated','private settings');"#,
+    )
+    .unwrap();
+    db
+}
+
 // Include unexpected sidecars in the comparison. The normal fixtures have
 // closed their writers before each read, so no WAL bookkeeping is expected.
 fn contents(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -124,6 +158,191 @@ fn contents(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         }
     }
     files
+}
+
+#[test]
+fn desktop_projects_follow_explicit_memberships_even_in_a_shared_folder() {
+    let first = profile();
+    let second = profile();
+    let root = first.path();
+    let unresolved = [
+        "removed",
+        "remote",
+        "cloud",
+        "deleted",
+        "mismatch",
+        "ambiguous",
+    ];
+    for id in ["one", "two", "direct"].into_iter().chain(unresolved) {
+        session(root, id, "vscode");
+    }
+    session(second.path(), "one", "vscode");
+    Connection::open(root.join(STATE))
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE threads ADD COLUMN project_id TEXT;
+             CREATE TABLE projects (id TEXT, name TEXT, position INTEGER);
+             INSERT INTO projects VALUES ('p','Catalog',4),('q','A',1),('q','B',2);
+             UPDATE threads SET project_id='p' WHERE id!='two';
+             UPDATE threads SET project_id='q' WHERE id='ambiguous';",
+        )
+        .unwrap();
+    drop(desktop_projects(root));
+
+    let before = contents(root);
+    let mut monitor = Monitor::new(vec![config("first", root), config("second", second.path())]);
+    let snapshot = monitor.refresh(false);
+    assert_eq!(snapshot.runs.len(), 4 + unresolved.len());
+    assert_eq!(
+        project(snapshot, "first:one"),
+        json!({"id":"a","name":"Atlas","position":1})
+    );
+    assert_eq!(
+        project(snapshot, "first:two"),
+        json!({"id":"b","name":"Borealis","position":0})
+    );
+    assert_eq!(
+        project(snapshot, "first:direct"),
+        json!({"id":"p","name":"Catalog","position":4})
+    );
+    for id in unresolved {
+        assert!(project(snapshot, &format!("first:{id}")).is_null(), "{id}");
+    }
+    assert!(project(snapshot, "second:one").is_null());
+    let serialized = serde_json::to_string(snapshot).unwrap();
+    assert!(!serialized.contains("/private-root"));
+    assert!(!serialized.contains("private settings"));
+    assert!(before == contents(root));
+
+    // A malformed sibling must not erase a valid, explicit exclusion from Desktop.
+    Connection::open(root.join(DESKTOP))
+        .unwrap()
+        .execute_batch(
+            r#"UPDATE settings SET value='["direct",null]' WHERE key='projectless-thread-ids';"#,
+        )
+        .unwrap();
+    let updated = monitor.refresh(true);
+    assert!(project(updated, "first:direct").is_null());
+    assert_eq!(project(updated, "first:one")["name"], "Atlas");
+}
+
+#[test]
+fn desktop_projects_only_accept_local_assignments_and_allow_an_older_hostless_schema() {
+    let dir = profile();
+    let root = dir.path();
+    session(root, "one", "vscode");
+    let db = desktop_projects(root);
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+
+    // Missing this thread in a host map is different from a version without a map.
+    db.execute_batch(
+        "UPDATE settings SET value='{}' WHERE key='thread-project-membership-host-ids';",
+    )
+    .unwrap();
+    assert!(project(monitor.refresh(false), "first:one").is_null());
+    db.execute_batch("DELETE FROM settings WHERE key='thread-project-membership-host-ids';")
+        .unwrap();
+    assert_eq!(project(monitor.refresh(true), "first:one")["id"], "a");
+
+    db.execute_batch("UPDATE settings SET value='[' WHERE key='projectless-thread-ids';")
+        .unwrap();
+    assert!(project(monitor.refresh(true), "first:one").is_null());
+
+    db.execute_batch(
+        "DELETE FROM settings WHERE key='projectless-thread-ids';
+         UPDATE settings SET value='{}' WHERE key='local-projects' AND scope='global';",
+    )
+    .unwrap();
+    assert!(project(monitor.refresh(true), "first:one").is_null());
+}
+
+#[test]
+fn missing_or_incompatible_desktop_settings_keep_the_direct_catalog_and_history() {
+    let dir = profile();
+    let root = dir.path();
+    session(root, "one", "vscode");
+    Connection::open(root.join(STATE))
+        .unwrap()
+        .execute_batch(
+            "ALTER TABLE threads ADD COLUMN project_id TEXT;
+             CREATE TABLE projects (id TEXT, name TEXT);
+             INSERT INTO projects VALUES ('p','Catalog');
+             UPDATE threads SET project_id='p';",
+        )
+        .unwrap();
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let expected = json!({"id":"p","name":"Catalog","position":null});
+    assert_eq!(project(monitor.refresh(false), "first:one"), expected);
+    assert!(!root.join(DESKTOP).exists());
+
+    fs::write(root.join(DESKTOP), b"invalid optional database").unwrap();
+    let before = contents(root);
+    let snapshot = monitor.refresh(false);
+    assert_eq!(snapshot.sources[0].state, "ready");
+    assert_eq!(project(snapshot, "first:one"), expected);
+    assert!(monitor.detail("first:one", None).unwrap().available);
+    assert!(before == contents(root));
+}
+
+#[test]
+fn desktop_project_changes_in_the_wal_refresh_the_same_session() {
+    let dir = profile();
+    let root = dir.path();
+    session(root, "one", "vscode");
+    let mut monitor = Monitor::new(vec![config("first", root)]);
+    let initial = monitor.refresh(false);
+    assert!(project(initial, "first:one").is_null());
+    let revision = initial.revision;
+
+    let db = desktop_projects(root);
+    db.pragma_update(None, "journal_mode", "WAL").unwrap();
+    db.execute(
+        "UPDATE settings SET value='[]' WHERE key='project-order'",
+        [],
+    )
+    .unwrap();
+    let state = fs::read(root.join(STATE)).unwrap();
+    let desktop = fs::read(root.join(DESKTOP)).unwrap();
+    let first = monitor.refresh(false);
+    assert_ne!(first.revision, revision);
+    assert_eq!(
+        project(first, "first:one"),
+        json!({"id":"a","name":"Atlas","position":null})
+    );
+
+    db.execute(
+        r#"UPDATE settings SET value='{"one":{"projectKind":"local","projectId":"b"}}'
+           WHERE key='thread-project-assignments'"#,
+        [],
+    )
+    .unwrap();
+    let snapshot = monitor.refresh(false);
+    assert_eq!(project(snapshot, "first:one")["name"], "Borealis");
+    assert!(fs::read(root.join(STATE)).unwrap() == state);
+    assert!(fs::read(root.join(DESKTOP)).unwrap() == desktop);
+
+    db.execute(
+        "UPDATE settings SET value='{' WHERE key='thread-project-assignments'",
+        [],
+    )
+    .unwrap();
+    let failed = monitor.refresh(false);
+    assert!(project(failed, "first:one").is_null());
+    assert_eq!(failed.sources[0].state, "ready");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_desktop_settings_cannot_assign_a_project_from_another_profile() {
+    let selected = profile();
+    let other = profile();
+    session(selected.path(), "one", "vscode");
+    drop(desktop_projects(other.path()));
+    std::os::unix::fs::symlink(other.path().join(DESKTOP), selected.path().join(DESKTOP)).unwrap();
+    let mut monitor = Monitor::new(vec![config("first", selected.path())]);
+    let snapshot = monitor.refresh(false);
+    assert_eq!(snapshot.sources[0].state, "ready");
+    assert!(project(snapshot, "first:one").is_null());
 }
 
 #[test]

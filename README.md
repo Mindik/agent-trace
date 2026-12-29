@@ -68,6 +68,10 @@ Only the desktop viewer needs to be open. It doesn't start Codex or require a la
 
 The viewer opens `state_5.sqlite` and `thread_history_1.sqlite` read-only and reads selected events from matching local session logs. SQLite may create temporary WAL sidecar files. Available fields depend on the Codex version and retained history. The visible window checks for updates every five seconds.
 
+### Task sidebar in the development build
+
+Switch between **Projects** and **Activity** above the task list. **Projects** uses assignments from Codex, including the optional `.codex-global-state.sqlite` in a connected folder. Projects can share a directory. Tasks without a confirmed assignment appear under **No project**. You can pin a project or a long-running task, then expand **Inactive** to browse earlier tasks. Drag the divider to resize the list or double-click to reset its width. These controls are new since the v0.1.1 downloads.
+
 AgentTrace has no telemetry and needs no API keys. Session text and command output can contain secrets. Use the demo for screenshots and read the [data boundaries](docs/SECURITY.md) before sharing anything.
 
 ## Build from source

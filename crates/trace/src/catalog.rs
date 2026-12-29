@@ -1,5 +1,6 @@
 //! Read a local state database. Prompts are for correlation only and must not
 //! be serialized as part of the window's thread list.
+use crate::projects::{self, Project};
 use rusqlite::{Connection, Result, Row};
 use serde_json::Value;
 use std::{collections::HashSet, path::PathBuf};
@@ -13,6 +14,8 @@ pub struct Thread {
     #[serde(skip)]
     pub parent: Option<String>,
     pub cwd: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<Project>,
     pub created: i64,
     pub updated: i64,
     pub model: Option<String>,
@@ -29,7 +32,7 @@ pub struct Thread {
     pub prompt: String,
 }
 
-fn columns(db: &Connection, table: &str) -> Result<HashSet<String>> {
+pub(crate) fn columns(db: &Connection, table: &str) -> Result<HashSet<String>> {
     let mut query = db.prepare("SELECT name FROM pragma_table_info(?1)")?;
     let fields = query.query_map([table], |row| row.get(0))?;
     fields.collect()
@@ -49,6 +52,7 @@ fn projection(db: &Connection) -> Result<String> {
         "name",
         "title",
         "cwd",
+        "project_id",
         "created_at_ms",
         "created_at",
         "updated_at_ms",
@@ -128,7 +132,7 @@ fn mode(raw: &str) -> &'static str {
     }
 }
 
-fn title(text: &str) -> String {
+pub(crate) fn title(text: &str) -> String {
     let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = line.chars();
     let mut title: String = chars.by_ref().take(120).collect();
@@ -196,6 +200,7 @@ fn thread(row: &Row<'_>) -> Option<Thread> {
         source: source.into(),
         parent: parent.map(str::to_owned),
         cwd: text("cwd").unwrap_or_default().into(),
+        project: None,
         created: millis("created_at_ms", "created_at"),
         updated: millis("updated_at_ms", "updated_at"),
         model: text("model").map(str::to_owned),
@@ -214,11 +219,19 @@ fn thread(row: &Row<'_>) -> Option<Thread> {
 pub fn read(db: &Connection) -> Result<Vec<Thread>> {
     let mut query = db.prepare(&projection(db)?)?;
     let mut rows = query.query([])?;
+    let mut projects = None;
     let mut threads = Vec::new();
     while let Some(row) = rows.next()? {
-        if let Some(thread) = thread(row) {
-            threads.push(thread);
+        let Some(mut thread) = thread(row) else {
+            continue;
+        };
+
+        // Desktop can leave the entire project_id column empty.
+        if let Some(id) = row.get_ref("project_id").ok().and_then(|v| v.as_str().ok()) {
+            let by_id = projects.get_or_insert_with(|| projects::catalog(db).unwrap_or_default());
+            thread.project = by_id.get(id).cloned();
         }
+        threads.push(thread);
     }
     Ok(threads)
 }

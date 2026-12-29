@@ -12,6 +12,7 @@ Reproduce the user's action with synthetic data. For a bug, add a failing exampl
 | Session import and CLI parentage | `crates/trace/src/` → `history.rs`, `links.rs`, `receipts.rs`, `monitor.rs` | `npm run test:core` |
 | Turn settings, context and live refresh | `rollout.rs` → `src-tauri/src/lib.rs` → `src/model.ts`, `src/useMonitor.ts` | Core tests, `tests/metrics.mjs`, native window |
 | Selection, graph and replay | `src/App.vue`, `src/SessionList.vue`, `src/TraceView.vue`, `src/graph/`, `src/Inspect.vue` | `tests/ui.mjs` on a fresh build |
+| Codex projects, pins and sidebar width | `crates/trace/src/projects.rs` → `src/sessionGroups.ts`, `src/drawerPreferences.ts`, `src/SessionList.vue`, `src/SessionDrawer.vue` | Core monitor tests, `tests/projects.mjs`, `tests/ui.mjs`, native window |
 | History, statistics and workspaces | `src/metrics.ts`, `src/Browse.vue` | `npm test` |
 | Language and demo content | `src/i18n.ts`, `src/locales/`, `src/demo.ts` | `tests/i18n.mjs`, switch languages and reload |
 | Publication checks | `scripts/audit-public.mjs`, `.github/workflows/`, [release guide](docs/RELEASING.md) | `npm run test:audit`, `npm run audit:ci` |
