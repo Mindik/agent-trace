@@ -37,14 +37,18 @@
         groups[1].querySelector('.project-count b')?.textContent !== '1') return 'checking project activity'
 
     const divider = page.querySelector('[role=separator]')
-    window.drawerWidth = divider.getAttribute('aria-valuenow')
+    window.drawerWidth = divider.parentElement.getBoundingClientRect().width
     divider.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
     window.checkStep = 'resize-drawer'
     return 'resize-drawer'
   }
   if (step === 'resize-drawer') {
     const divider = page.querySelector('[role=separator]')
-    if (Number(divider.getAttribute('aria-valuenow')) <= Number(window.drawerWidth)) return step
+    const width = divider.parentElement.getBoundingClientRect().width
+    if (width <= window.drawerWidth || width !== Number(divider.getAttribute('aria-valuenow'))) {
+      return [step, document.visibilityState, 'viewport', document.documentElement.clientWidth,
+        'width', window.drawerWidth, width, 'max', divider.getAttribute('aria-valuemax')].join(' ')
+    }
     divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
     return click(page.querySelector('.switcher button:last-child'), 'activity-list')
   }

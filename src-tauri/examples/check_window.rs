@@ -87,10 +87,12 @@ fn check(window: WebviewWindow) {
 fn main() {
     let (dir, desktop) = profiles();
     let mut context = tauri::generate_context!();
-    // Do not steal focus or flash another window while the real app is open.
-    context.config_mut().app.windows[0].visible = false;
-    context.config_mut().app.windows[0].focus = false;
-    context.config_mut().app.windows[0].incognito = true;
+    // Hidden WebKitGTK windows have a zero-width viewport. Map the test
+    // window on Linux (under Xvfb in CI) so the sidebar can actually resize.
+    let window = &mut context.config_mut().app.windows[0];
+    window.visible = cfg!(target_os = "linux");
+    window.focus = false;
+    window.incognito = true;
     let app = agent_trace::app()
         .append_invoke_initialization_script(
             r#";window.addEventListener('error', event => {
